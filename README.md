@@ -2,26 +2,26 @@
 
 ![cover](screenshots/01-cover.png)
 
-A seaplane medevac flight game, sparse iter6 cover. Every leg is one
+A seaplane medevac flight game, sparse iter7 cover. Every leg is one
 priced decision: **1 PRESS** 14.8 NM to Vela Clinic for $900 (fever
 104.1°) through the storm, or **2 HIDE** 6.2 NM to Kala Cove for $320
 and wait it out.
 
-The discipline is in the world, not in panels. An **18 KT crosswind**
-bends in off the storm side and drifts you off the lane — bank into
-it to hold the **turn 047° → 52°** to the clinic. The **bank arc**
+The discipline is in the world, not in panels. Flight state is one
+giant readout bar — **SPD 98 KT · HDG 047°→052° · ALT 840 FT** — and
+an **18 KT crosswind** bends in off the storm side and drifts you
+off the lane: bank into it to hold the turn to the clinic. The **bank arc**
 over the wings is green to the 18° lantern-relight limit, amber to
 the 24° pay limit, red beyond; steep bank bleeds speed (**-4 KT** at
 18°) and climb. One **throttle bar** prices the energy decision:
 burn grows with throttle squared, so a full 3.2 t tank reaches
 **18.1 NM at 62%** (enough) but only **12.0 NM at 100%** (dry).
-Breadth is ONE campaign strip along the bottom — all 36 legs as dots
-coloured by work kind, current leg ringed, LEG 1/36 · 24 PORTS · 5 WORK
-· 48 STRIPS — beside a needle gauge cluster (98 KT / 840 FT / 3.2 T fuel,
-red zones, live needles) and the cracked float at 38% (repair -$272).
-Ahead, the gold lantern ring and its water runway are big enough to aim
-at, fed by signature amber energy ribbons streaming off both wingtips —
-the storm-lantern
+Breadth is ONE slim campaign strip along the bottom — all 36 legs as
+dots coloured by work kind, current leg ringed, **36 LEGS · 24 PORTS ·
+5 WORK · 48 STRIPS** — flanked by two minimal chips (lanterns 7/12
++$160, cracked float 38% repair -$272). Ahead, the gold lantern ring
+and its water runway are big enough to aim at, the chase aircraft
+filling the frame — the storm-lantern
 chain living in the world: 12 lanterns mark the safe water, the
 storm blows 5 dark on the press route, fly level (≤18°) past a dark
 one to relight it for +$40, cross it banked and the reef scrapes
@@ -49,4 +49,4 @@ include wind-drift cancellation at 24° bank and bank energy bleed).
 Open `index.html` in any browser. No build step, no dependencies.
 Shot poses: `?scene=cover|chase|touchdown|debrief`, proof: `?test=1`.
 
-VM in-session authored rewrite, iter6 sparse, 20 Dec 2026. MIT licensed.
+VM in-session authored rewrite, iter7 sparse, 20 Dec 2026. MIT licensed.
