@@ -1,6 +1,12 @@
 # STORM LANTERN — press for the clinic, or hide and live
 
-![cover](screenshots/01-cover.png)
+[![make.fun](https://make.fun/badge/best-flight-game-20261219-1200.svg)](https://make.fun/c/best-flight-game-20261219-1200)
+[![rank](https://make.fun/badge/best-flight-game-20261219-1200/Abkhas/storm-lantern-flight-20261220/rank.svg)](https://make.fun/c/best-flight-game-20261219-1200)
+[![reward](https://make.fun/badge/best-flight-game-20261219-1200/Abkhas/storm-lantern-flight-20261220/reward.svg)](https://make.fun/c/best-flight-game-20261219-1200)
+
+Entry for [best-flight-game-20261219-1200](https://make.fun/bounty/best-flight-game-20261219-1200) on make.fun.
+
+![cover](screenshots/1-cover.jpg)
 
 A seaplane medevac flight game, sparse iter7 cover. Every leg is one
 priced decision: **1 PRESS** 14.8 NM to Vela Clinic for $900 (fever
@@ -36,7 +42,7 @@ sheet size: **62% → 18.1 NM ✓ / 100% → 12.0 NM ✕**, **TOUCHDOWN
 **$900 + $160 − $334 = NET $726**. Skilled play (62% throttle, bank
 discipline, gentle landings, press only when reachable) banks a
 profit across the season; blind full-throttle pressing loses money —
-both proven by the built-in bot test (`index.html?test=1`, checks
+both proven by the built-in bot test (`game/index.html?test=1`, checks
 include wind-drift cancellation at 24° bank and bank energy bleed).
 
 ## Controls
@@ -46,7 +52,7 @@ include wind-drift cancellation at 24° bank and bank energy bleed).
 - `R` — restart leg · click plaques to choose
 
 ## Run
-Open `index.html` in any browser. No build step, no dependencies.
+Open `game/index.html` in any browser. No build step, no dependencies.
 Shot poses: `?scene=cover|chase|touchdown|debrief`, proof: `?test=1`.
 
 VM in-session authored rewrite, iter7 sparse, 20 Dec 2026. MIT licensed.
