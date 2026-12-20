@@ -13,7 +13,12 @@ water between the giant dials. Your starboard float is cracked 38% —
 repair is float% × $3, charged in the delivered ledger, so land gentle
 (78 KT, 200 FT) or pay for it.
 
-36 legs, 24 ports, 18 hazards. Skilled play (62% throttle, gentle
+36 legs, 24 ports, 18 hazards — counted on the cover HUD, beside a
+giant compass heading tape (HDG 047°, clinic bug 052°) and four
+detailed dials (limit arcs, tick numerals, digital windows). The
+world is a shaded perspective valley: converging water lane, field
+patches, beach/cliff shorelines, faceted snow-capped ridges.
+Skilled play (62% throttle, gentle
 landings, press only when reachable) banks a profit across the season;
 blind full-throttle pressing loses money — both proven by the built-in
 bot test (`index.html?test=1`).
