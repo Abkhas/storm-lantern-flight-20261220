@@ -11,15 +11,16 @@ canvas{width:min(100vw,160vh);aspect-ratio:1024/640;display:block;
  aria-label="STORM LANTERN seaplane flight game"></canvas>
 <script>
 "use strict";
-/* STORM LANTERN iter7 (sparse) — VM authored, 20 Dec 2026.
+/* STORM LANTERN iter8 — VM authored, 20 Dec 2026.
    One decision, priced: PRESS 14.8 NM for $900 through a storm, or
-   HIDE 6.2 NM for $320. Iter5 sparse hierarchy restored: fork plaques,
-   ONE giant SPD / HDG / ALT readout bar, in-world wind + bank arc,
-   one throttle bar (62% reaches 18.1 NM, 100% only 12.0 NM and runs
-   dry), two minimal chips. Iter6's tiny needle gauges and amber
-   ribbons are gone; its bigger ring + runway stay, bigger still, and
-   the chase aircraft fills more frame. Breadth is ONE slim strip:
-   36 leg dots by work kind, 36 legs / 24 ports / 5 work / 48 strips. */
+   HIDE 6.2 NM for $320. ONE giant discipline proof: a single analog
+   cockpit panel (cream needle dials SPD / BANK / THROTTLE / WIND,
+   bank needle at the 18° relight limit inside the 24° pay limit,
+   throttle 62% reaching 18.1 NM where 100% runs dry at 12.0 NM).
+   The gold lantern ring stands round and dead ahead, runway through
+   its centre, aircraft smaller and aimed through it. No other panels:
+   no readout bar, no pills, no chips, no strip — breadth counts ride
+   the panel's top edge (36 legs / 24 ports / 5 work / 48 strips). */
 const cv=document.getElementById("game"),ctx=cv.getContext("2d");
 const W=1024,H=640,TAU=Math.PI*2;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -695,7 +696,7 @@ function pillTag(cx,cy,label,size,fill,stroke,color){
 }
 function drawWind(t){
  /* in-world crosswind: three ribbons bending off the storm side,
-    pushing the aircraft off the lane — one tag, no panel */
+    pushing the aircraft off the lane — the number is on the panel */
  ctx.lineCap="round";
  for(let i=0;i<3;i++){
    const y=228+i*54,x0=978-i*16,x1=706+i*34;
@@ -709,106 +710,67 @@ function drawWind(t){
    poly([[x1,y+4+bend],[x1+30,y-8+bend],[x1+30,y+16+bend]],
      "rgba(190,232,240,.92)");
  }
- pillTag(842,192,"\u25c0 WIND "+S.windKt+" KT",27,
-   "rgba(8,26,30,.90)","#35c4b5","#bfe8e0");
 }
-function drawBankArc(pose){
- /* attitude arc over the wings: green to the 18° relight limit,
-    amber to the 24° pay limit, red beyond; needle = live bank */
- const cx=pose.x,cy=pose.y,r=215*pose.s+20;
- const pt=deg=>{const a=(-90+deg)*Math.PI/180;
-   return[cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
- const seg=(d0,d1,col)=>{ctx.beginPath();
-   ctx.arc(cx,cy,r,(-90+d0)*Math.PI/180,(-90+d1)*Math.PI/180);
-   ctx.strokeStyle=col;ctx.lineWidth=11;ctx.stroke();};
- seg(-34,-BANK_LIMIT,"rgba(224,72,58,.9)");
- seg(BANK_LIMIT,34,"rgba(224,72,58,.9)");
- seg(-BANK_LIMIT,-RELIGHT_BANK,"rgba(232,168,58,.95)");
- seg(RELIGHT_BANK,BANK_LIMIT,"rgba(232,168,58,.95)");
- seg(-RELIGHT_BANK,RELIGHT_BANK,"rgba(87,232,138,.95)");
- for(const d of[-BANK_LIMIT,0,BANK_LIMIT]){
-   const[x1,y1]=pt(d),a=(-90+d)*Math.PI/180;
-   line(cx+Math.cos(a)*(r-13),cy+Math.sin(a)*(r-13),
-        cx+Math.cos(a)*(r+13),cy+Math.sin(a)*(r+13),"#fff6dd",3.4);
-   if(d)txt((d>0?"+":"")+d+"\u00b0",cx+Math.cos(a)*(r+34),
-     cy+Math.sin(a)*(r+34)+7,20,"#fff6dd","center","800");
- }
- const ba=(-90+pose.bank)*Math.PI/180;
- line(cx+Math.cos(ba)*(r-26),cy+Math.sin(ba)*(r-26),
-      cx+Math.cos(ba)*(r+26),cy+Math.sin(ba)*(r+26),"#ffd97a",7);
- ell(cx+Math.cos(ba)*r,cy+Math.sin(ba)*r,9,9,"#ffd97a");
-}
-function drawDiscipline(pose){
- /* one tag riding the aircraft: bank + energy bleed, right side.
-    SPD / HDG / ALT are the giant bar; wind tag lives in the sky. */
- const over=Math.abs(pose.bank)>BANK_LIMIT;
- pillTag(pose.x+288,pose.y+56,
-   "BANK "+Math.round(Math.abs(pose.bank))+"\u00b0 \u2264"+BANK_LIMIT+
-   "\u00b0 \u00b7 -"+bankBleedKt(pose.bank)+" KT",25,
-   over?"rgba(52,12,6,.92)":"rgba(8,20,26,.90)",
-   over?"#ff7a5a":"#e8b84a",over?"#ffb59a":"#ffe2a0");
-}
-function drawGiantReadouts(){
- /* the flight state as three giant numbers, one bar, nothing else:
-    SPD left, HDG (live -> clinic bug) centre, ALT right */
- const x=182,y=104,w=660,h=56;
- rr(x,y,w,h,12);ctx.fillStyle="rgba(8,18,26,.92)";ctx.fill();
- ctx.strokeStyle="#c9a44a";ctx.lineWidth=2.8;ctx.stroke();
- line(x+220,y+9,x+220,y+h-9,"rgba(255,246,221,.28)",2.2);
- line(x+440,y+9,x+440,y+h-9,"rgba(255,246,221,.28)",2.2);
- const cell=(cx,label,val,col)=>{
-  txt(label,cx,y+19,15,"#9db8b0","center","800");
-  txt(val,cx,y+50,34,col,"center","800");};
- cell(x+110,"SPD",Math.round(S.spd)+" KT","#7fe8dc");
- cell(512,"HDG \u2192 VELA",String(Math.round(S.hdg)).padStart(3,"0")+
-   "\u00b0\u2192"+String(S.bug).padStart(3,"0")+"\u00b0","#ffd97a");
- cell(x+550,"ALT",Math.round(S.alt)+" FT","#b8f0c8");
-}
-function drawThrottleBar(){
- /* the energy decision as one bar: sweet zone, live marker,
-    and the full-power trap priced underneath */
- const x=242,y=516,w=540,h=84;
- rr(x,y,w,h,14);ctx.fillStyle="rgba(8,18,24,.92)";ctx.fill();
- ctx.strokeStyle="#57e88a";ctx.lineWidth=2.8;ctx.stroke();
- txt("THROTTLE "+Math.round(S.thr*100)+"% \u2192 "+
-   reachNM(S.fuel,S.thr).toFixed(1)+" NM \u2713",512,y+36,32,
-   "#7fe8a8","center","800");
- const bx=x+40,bw=w-80,by=y+46;
- rr(bx,by,bw,13,6);ctx.fillStyle="#46525e";ctx.fill();
- rr(bx+bw*0.55,by,bw*0.13,13,6);ctx.fillStyle="#57e88a";ctx.fill();
- rr(bx+bw*0.68,by,bw*0.17,13,6);ctx.fillStyle="#e8a83a";ctx.fill();
- rr(bx+bw*0.85,by,bw*0.15,13,6);ctx.fillStyle="#e0483a";ctx.fill();
- const mx=bx+bw*clamp(S.thr,0,1);
- poly([[mx-9,by-7],[mx+9,by-7],[mx,by+4]],"#ffd97a");
- txt("100% \u2192 "+reachNM(S.fuel,1).toFixed(1)+
-   " NM \u2715 DRY \u00b7 TANK "+S.fuel.toFixed(1)+"T",512,y+76,23,
-   "#ff9a7a","center","800");
-}
-const KIND_COL={MEDEVAC:"#ff7a5a",FREIGHT:"#e8b84a",MAIL:"#7fe8dc",
- PAX:"#b49ae8",SURVEY:"#57e88a"};
-function drawCampaignStrip(){
- /* breadth in ONE slim line: all 36 legs as dots coloured by press
-    work kind, current leg ringed, counts at the right. Nothing else. */
- const x=10,y=606,w=1004,h=26;
- rr(x,y,w,h,8);ctx.fillStyle="rgba(8,18,24,.92)";ctx.fill();
- ctx.strokeStyle="rgba(255,217,122,.7)";ctx.lineWidth=2.2;ctx.stroke();
- const x0=x+22,x1=x+452,cy=y+h/2;
- line(x0,cy,x1,cy,"rgba(255,246,221,.35)",2.2);
- LEGS.forEach((leg,i)=>{
-  const dx=x0+(x1-x0)*i/(LEGS.length-1);
-  ell(dx,cy,i===S.leg?6:4,i===S.leg?6:4,KIND_COL[leg.press.kind]);
-  if(i===S.leg){ctx.beginPath();ctx.arc(dx,cy,9,0,TAU);
-   ctx.strokeStyle="#fff6dd";ctx.lineWidth=2.4;ctx.stroke();}
-  if(i<S.leg)ell(dx,cy,1.8,1.8,"#10222c");});
+function drawAnalogPanel(pose){
+ /* THE one discipline proof: a single analog cockpit panel.
+    Four cream needle dials — SPD, BANK (green to the 18° relight
+    limit, amber to the 24° pay limit, red beyond), THROTTLE (62%
+    in the green, 100% in the red dry zone), WIND — giant values
+    under each dial, heading/altitude and breadth counts on the
+    panel's top edge. Nothing else on the cover competes. */
+ const x=112,y=476,w=800,h=156;
+ ctx.save();ctx.shadowColor="rgba(0,0,0,.55)";ctx.shadowBlur=22;
+ rr(x,y,w,h,16);ctx.fillStyle="rgba(10,16,20,.94)";ctx.fill();
+ ctx.restore();
+ ctx.strokeStyle="#c9a44a";ctx.lineWidth=3.2;rr(x,y,w,h,16);ctx.stroke();
+ txt("HDG "+String(Math.round(S.hdg)).padStart(3,"0")+"\u00b0\u2192"+
+   String(S.bug).padStart(3,"0")+"\u00b0",x+24,y+28,19,
+   "#ffd97a","left","800");
  txt(LEGS.length+" LEGS \u00b7 "+PORTS.length+" PORTS \u00b7 "+
-   WORK.length+" WORK \u00b7 "+STRIPS.length+" STRIPS",
-   x+w-18,y+18,18,"#f2ecd8","right","800");
+   STRIPS.length+" STRIPS",
+   x+w-24,y+28,19,"#9db8b0","right","800");
+ const dial=(cx,label,value,vcol,frac,zones)=>{
+  const cy=y+86,r=47;
+  ell(cx,cy,r,r,"#f3e9d2");
+  ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);
+  ctx.strokeStyle="#8a6a34";ctx.lineWidth=5;ctx.stroke();
+  for(const[f0,f1,col]of zones){ctx.beginPath();
+   ctx.arc(cx,cy,r-7,Math.PI+f0*Math.PI,Math.PI+f1*Math.PI);
+   ctx.strokeStyle=col;ctx.lineWidth=9;ctx.stroke();}
+  for(let i=0;i<=4;i++){const a=Math.PI+i/4*Math.PI;
+   line(cx+Math.cos(a)*(r-16),cy+Math.sin(a)*(r-16),
+        cx+Math.cos(a)*(r-23),cy+Math.sin(a)*(r-23),"#3d2c1e",3);}
+  const a=Math.PI+clamp(frac,0,1)*Math.PI;
+  line(cx,cy,cx+Math.cos(a)*(r-14),cy+Math.sin(a)*(r-14),
+       "#b03a28",5.5);
+  ell(cx,cy,7,7,"#3d2c1e");
+  txt(label,cx,cy+30,16,"#5d4a34","center","800");
+  txt(value,cx,y+h-12,27,vcol,"center","800");};
+ const G="#3f9e57",A="#e8a83a",R="#d84a38";
+ dial(x+112,"SPD",Math.round(S.spd)+" KT","#7fe8dc",S.spd/160,
+  [[70/160,112/160,G],[112/160,132/160,A],[132/160,1,R]]);
+ const bf=v=>(v+34)/68;
+ dial(x+312,"BANK",
+  Math.round(Math.abs(pose.bank))+"\u00b0 \u2264"+BANK_LIMIT+"\u00b0",
+  "#ffd97a",bf(pose.bank),
+  [[bf(-34),bf(-BANK_LIMIT),R],[bf(-BANK_LIMIT),bf(-RELIGHT_BANK),A],
+   [bf(-RELIGHT_BANK),bf(RELIGHT_BANK),G],
+   [bf(RELIGHT_BANK),bf(BANK_LIMIT),A],[bf(BANK_LIMIT),bf(34),R]]);
+ dial(x+512,"THROTTLE",
+  Math.round(S.thr*100)+"% \u2192 "+reachNM(S.fuel,S.thr).toFixed(1)+
+  " NM \u2713","#7fe8a8",S.thr,
+  [[0.55,0.68,G],[0.68,0.85,A],[0.85,1,R]]);
+ dial(x+688,"WIND \u25c0",S.windKt+" KT","#bfe8e0",S.windKt/30,
+  [[0,0.45,G],[0.45,0.72,A],[0.72,1,R]]);
+ txt("100% \u2192 "+reachNM(S.fuel,1).toFixed(1)+" NM \u2715 DRY",
+  462,y+28,18,"#ff9a7a","center","800");
 }
 function drawRing(t){
- /* the gold ring dead ahead, BIG: torus shading, glow, and the water
+ /* the gold ring dead ahead, ROUND and centred on the nose: torus
+    shading, glow, and the water
     runway running through it toward the viewer — threshold stripes,
     centreline dashes and edge lights, wide enough to aim at */
- const cx=VP.x,cy=288,rx=232,ry=84;
+ const cx=VP.x,cy=296,rx=208,ry=132;
  /* runway strip from the ring toward the viewer, under the aircraft */
  poly([[cx-64,cy+64],[cx+64,cy+64],[cx+168,600],[cx-168,600]],
    "rgba(13,42,56,.82)");
@@ -1016,9 +978,8 @@ function drawAircraft(cx,cy,scale,bankDeg,t){
  ctx.restore();
 }
 
-/* ---------- HUD iter7 sparse: fork plaques, one giant SPD/HDG/ALT
-   bar, in-world wind/bank, one throttle bar, two minimal chips, one
-   slim campaign strip. Proof shots: one giant number each. No dials. */
+/* ---------- HUD iter8: fork plaques + ONE analog discipline panel.
+   Proof shots: one giant number each. */
 function plaque(x,border,fill,l1,l2,l3,c1,c2,c3,chosen){
  ctx.save();
  if(chosen){ctx.shadowColor=border;ctx.shadowBlur=20;}
@@ -1106,7 +1067,6 @@ function render(t){
  drawLanterns(t); /* after the ring: DARK tag never clips behind it */
  const pose=S.pose||{x:512,y:400,s:0.88,bank:S.bank};
  if(S.scene!=="debrief"&&S.scene!=="touchdown")drawWind(t);
- if(S.scene==="cover"||!S.scene)drawBankArc(pose);
  if(S.scene==="touchdown")drawGlideRings();
  drawAircraft(pose.x,pose.y,pose.s,pose.bank,t);
  ctx.restore();
@@ -1122,25 +1082,14 @@ function render(t){
  if(S.scene==="chase"){
    drawCaption("THROTTLE IS RANGE",
      target().dist.toFixed(1)+" NM TO "+target().to.toUpperCase());
-   drawDiscipline(pose);
    drawLanternTags();
    drawProofPanel("62% \u2192 "+reachNM(TANK,0.62).toFixed(1)+" NM \u2713",
      "100% \u2192 "+reachNM(TANK,1).toFixed(1)+" NM \u2715 DRY",
      "#7fe8a8","#ff9a7a");
    return;}
  drawFork();
- drawGiantReadouts();
- drawDiscipline(pose); /* bank pill only; SPD/HDG/ALT are the bar */
  drawLanternTags();
- drawThrottleBar();
- pillTag(118,558,"LANTERNS "+
-   S.lanterns.filter(l=>l.lit).length+"/"+LANTERNS_PER_LEG+
-   " +"+fmt$(S.lanternBonus),16,
-   "rgba(24,18,8,.90)","rgba(232,184,74,.85)","#ffe2a0");
- pillTag(906,558,"FLOAT "+Math.round(S.dmg.float)+
-   "% \u00b7 REPAIR -"+fmt$(repairBill(S.dmg)),16,
-   "rgba(26,12,8,.90)","rgba(255,122,90,.85)","#ffd9c9");
- drawCampaignStrip();
+ drawAnalogPanel(pose); /* the one discipline proof */
  if(S.phase==="fly"&&S.msg)
    pillTag(512,198,S.msg,21,"rgba(8,20,26,.90)","#ffd97a","#fff6dd");
 }
@@ -1148,7 +1097,7 @@ function render(t){
 /* ---------- shot poses: cover / chase / touchdown / debrief ------- */
 const q=new URLSearchParams(location.search);
 S.scene=q.get("scene")||"";
-if(S.scene==="cover"){S.pose={x:512,y:400,s:0.90,bank:18};S.bank=18;
+if(S.scene==="cover"){S.pose={x:512,y:422,s:0.80,bank:18};S.bank=18;
  /* mid-chain pose: 3 lit + 4 relit = 7/12, 5 still dark, +$160 */
  let darkLeft=S.lanterns.filter(l=>!l.lit);
  S.lanterns.forEach(l=>{l.lit=true;});

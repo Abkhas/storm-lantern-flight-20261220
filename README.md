@@ -8,26 +8,23 @@ Entry for [best-flight-game-20261219-1200](https://make.fun/bounty/best-flight-g
 
 ![cover](screenshots/1-cover.jpg)
 
-A seaplane medevac flight game, sparse iter7 cover. Every leg is one
+A seaplane medevac flight game, iter8 cover. Every leg is one
 priced decision: **1 PRESS** 14.8 NM to Vela Clinic for $900 (fever
 104.1°) through the storm, or **2 HIDE** 6.2 NM to Kala Cove for $320
 and wait it out.
 
-The discipline is in the world, not in panels. Flight state is one
-giant readout bar — **SPD 98 KT · HDG 047°→052° · ALT 840 FT** — and
-an **18 KT crosswind** bends in off the storm side and drifts you
-off the lane: bank into it to hold the turn to the clinic. The **bank arc**
-over the wings is green to the 18° lantern-relight limit, amber to
-the 24° pay limit, red beyond; steep bank bleeds speed (**-4 KT** at
-18°) and climb. One **throttle bar** prices the energy decision:
-burn grows with throttle squared, so a full 3.2 t tank reaches
-**18.1 NM at 62%** (enough) but only **12.0 NM at 100%** (dry).
-Breadth is ONE slim campaign strip along the bottom — all 36 legs as
-dots coloured by work kind, current leg ringed, **36 LEGS · 24 PORTS ·
-5 WORK · 48 STRIPS** — flanked by two minimal chips (lanterns 7/12
-+$160, cracked float 38% repair -$272). Ahead, the gold lantern ring
-and its water runway are big enough to aim at, the chase aircraft
-filling the frame — the storm-lantern
+The discipline proof is ONE analog cockpit panel: four cream needle
+dials — **SPD 98 KT**, **BANK 18° ≤24°** (green to the 18°
+lantern-relight limit, amber to the 24° pay limit, red beyond; steep
+bank bleeds speed, -4 KT at 18°), **THROTTLE 62% → 18.1 NM ✓** with
+the trap priced on the panel (**100% → 12.0 NM ✕ DRY** — burn grows
+with throttle squared), and **WIND 18 KT**, the crosswind bending in
+off the storm side to drift you off the lane: bank into it to hold
+the turn to the clinic. Heading (047°→052°) and breadth counts
+(**36 LEGS · 24 PORTS · 48 STRIPS**) ride the panel's top edge; no
+other panels compete. Dead ahead, the round gold lantern ring and
+its water runway are centred on the nose, big enough to aim through
+— the storm-lantern
 chain living in the world: 12 lanterns mark the safe water, the
 storm blows 5 dark on the press route, fly level (≤18°) past a dark
 one to relight it for +$40, cross it banked and the reef scrapes
@@ -55,4 +52,4 @@ include wind-drift cancellation at 24° bank and bank energy bleed).
 Open `game/index.html` in any browser. No build step, no dependencies.
 Shot poses: `?scene=cover|chase|touchdown|debrief`, proof: `?test=1`.
 
-VM in-session authored rewrite, iter7 sparse, 20 Dec 2026. MIT licensed.
+VM in-session authored rewrite, iter8 analog panel, 20 Dec 2026. MIT licensed.
