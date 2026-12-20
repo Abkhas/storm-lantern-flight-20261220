@@ -11,7 +11,14 @@ canvas{width:min(100vw,160vh);aspect-ratio:1024/640;display:block;
  aria-label="STORM LANTERN seaplane flight game"></canvas>
 <script>
 "use strict";
-/* STORM LANTERN iter9 — VM authored, 20 Dec 2026.
+/* STORM LANTERN iter10 — VM authored, 20 Dec 2026.
+   Iter10 adds ONE priced in-flight discipline fork and nothing else:
+   the two bottom chips are SWAPPED (not added to) for W climb into
+   ICING at 1400 FT (-$75: +18% burn, wing ice, slow) vs S descend
+   into SMOKE at 400 FT (-$80: 2 lantern relights lost in the murk),
+   with the aircraft holding the 840 FT clear slot between an ice
+   shelf above and a smoke bank below. ALT stays the giant sparse
+   readout; no new panels, no re-densify.
    One decision, priced: PRESS 14.8 NM for $900 through a storm, or
    HIDE 6.2 NM for $320. Iter7 composition restored (iter8's bottom
    analog panel replaced too much and scored worse): fork plaques,
@@ -23,7 +30,8 @@ canvas{width:min(100vw,160vh);aspect-ratio:1024/640;display:block;
    pillars (SPD+BANK left, WIND+THROTTLE right) — they flank, they
    do not replace the bar/throttle/strip. The gold ring stands ahead
    above the nose with sky through it; the water runway spills OUT
-   below the ring toward the viewer, not trapped inside the oval. */
+   below the ring toward the viewer, not trapped inside the oval.
+   (Iter9 composition; iter10 swaps chips for the smoke/icing fork.) */
 const cv=document.getElementById("game"),ctx=cv.getContext("2d");
 const W=1024,H=640,TAU=Math.PI*2;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -126,6 +134,26 @@ const LANTERN_BONUS=40,LANTERNS_PER_LEG=12;
    bank into it to hold the turn to the clinic bug. Steep bank is
    an energy tax: speed and climb both bleed away. */
 const BANK_LIMIT=24,RELIGHT_BANK=18,WIND_KT=18;
+/* In-flight discipline fork (iter10): the clear slot at 840 FT is
+   closing. Climb to 1400 FT into ICING: burn +18% (reach 18.1 ->
+   15.3 NM, still enough for the 14.8 NM clinic leg, not for long
+   legs), ice accretes on the wing (+9% = $36 repair) and drag
+   slows you (fever-clock cost $30). Descend to 400 FT into SMOKE:
+   burn stays sweet but the murk hides lanterns — 2 relights lost
+   (-$80). On the cover leg ice $75 vs smoke $80 is a near coin
+   flip; on short shelter legs smoke wins, on long legs ice cannot
+   reach at all. Priced by the same fuel/repair/lantern numbers as
+   the ledger, so the chips, model and bot agree to the dollar. */
+const ICE_ALT=1400,SMOKE_ALT=400,SLOT_ALT=840;
+const ICE_BURN=1.18,ICE_WING=9,ICE_SLOW=30;
+function altFork(dist,dark){
+ const iceFuel=Math.round(fuelFor(dist,0.62)*(ICE_BURN-1)*FUEL_PRICE);
+ const ice=iceFuel+ICE_WING*DMG_RATE.wing+ICE_SLOW;
+ const smoke=Math.max(1,Math.floor(dark/2))*LANTERN_BONUS; /* murk hides half the dark chain: 5->2, 2->1 */
+ const iceReach=reachNM(TANK,0.62)/ICE_BURN;
+ return{ice,smoke,iceFuel,iceReach,iceOk:iceReach>=dist,
+  pick:iceReach<dist?"smoke":(ice<=smoke?"ice":"smoke")};
+}
 function bankBleedKt(bank){return Math.round(
   Math.pow(Math.abs(bank)/34,2)*14);}
 function windDriftKt(wind,bank){return +(wind*0.55-bank*0.42).toFixed(1);}
@@ -151,6 +179,7 @@ function resetLeg(idx,keep){
  S.floatDmg=S.dmg.float;S.clock=leg.stormMin;
  S.lanterns=makeLanterns(true);S.lanternBonus=0;S.relit=0;
  S.maxBank=0;S.altBand=0;S.flyTime=0;
+ S.altFork="";S.altTarget=SLOT_ALT;S.forkCost=0;S.smokeLost=0;
  S.banked=keep?keep.banked:0;S.done=keep?keep.done:0;
  S.windKt=WIND_KT;S.lateral=0;S.energy=Math.round(S.spd+S.alt/28);
  S.msg="";S.result=null;S.guide=true;S.t=0;S.shake=0;
@@ -167,6 +196,18 @@ function chooseFork(n){
  S.phase="fly";
  S.msg=n===1?"PRESSING FOR "+tg.to.toUpperCase()
             :"DIVERTING TO "+tg.to.toUpperCase();
+}
+function chooseAltFork(mode){
+ if(S.phase!=="fork"&&S.phase!=="fly")return;
+ if(S.altFork===mode)return;
+ S.altFork=mode;
+ S.altTarget=mode==="ice"?ICE_ALT:SMOKE_ALT;
+ const dark=S.lanterns.filter(l=>!l.lit).length;
+ const f=altFork(target().dist,dark);
+ S.forkCost=mode==="ice"?f.ice:f.smoke;
+ if(mode==="ice")S.dmg.wing=clamp(S.dmg.wing+ICE_WING,0,100);
+ S.msg=mode==="ice"?"CLIMBING INTO ICE 1400 FT -"+fmt$(f.ice)
+                   :"SINKING INTO SMOKE 400 FT -"+fmt$(f.smoke);
 }
 function alertInfo(){
  if(S.spd<78)return{text:"⚠ STALL — NOSE DOWN",red:1};
@@ -198,16 +239,18 @@ function landNow(){
  const repair=repairBill(S.dmg);
  const arrived=S.distLeft<=0.6;
  const pay=arrived?Math.round(tg.pay*kindFactor(tg)):0;
- const net=pay+S.lanternBonus-fuelCost-repair;
+ const forkNet=S.altFork==="ice"?S.forkCost-ICE_WING*DMG_RATE.wing
+   :S.forkCost; /* ice wing already inside repair bill */
+ const net=pay+S.lanternBonus-fuelCost-repair-forkNet;
  S.result={to:tg.to,pay,fuelCost,repair,net,gentle,hard,arrived,
-   bonus:S.lanternBonus,kind:tg.kind,
+   bonus:S.lanternBonus,kind:tg.kind,fork:S.altFork,forkCost:forkNet,
    grade:net>=650?"A":net>=420?"B":net>=180?"C":net>=0?"D":"F"};
  S.banked+=net;S.done+=1;S.phase="done";S.spray=1;
 }
 function step(dt,keys){
  S.t+=dt;
  if(S.phase==="done")return;
- const up=keys.ArrowUp||keys.KeyW,dn=keys.ArrowDown||keys.KeyS;
+ const up=keys.ArrowUp,dn=keys.ArrowDown; /* W/S = ice/smoke fork */
  const lf=keys.ArrowLeft||keys.KeyA,rt=keys.ArrowRight||keys.KeyD;
  if(up)S.thr=clamp(S.thr+dt*0.45,0.25,1);
  if(dn)S.thr=clamp(S.thr-dt*0.45,0.25,1);
@@ -219,7 +262,7 @@ function step(dt,keys){
  S.hdg=(S.hdg+S.bank*dt*0.55+Math.sin(S.t*2.7)*S.dmg.tail*0.012
    +360)%360; /* bank turns compass; bent tail wobbles it */
  S.pitch=lerp(S.pitch,(S.thr-0.62)*14,dt*2);
- const targetSpd=52+S.thr*74-(S.alt>1500?8:0)-bankBleedKt(S.bank);
+ const targetSpd=52+S.thr*74-(S.alt>1200?12:0)-bankBleedKt(S.bank);
  S.spd=lerp(S.spd,targetSpd,dt*0.8);
  const climb=(S.thr-0.55)*620-(S.spd<78?520:0)-Math.abs(S.bank)*4;
  S.energy=Math.round(S.spd+S.alt/28);
@@ -231,13 +274,16 @@ function step(dt,keys){
    S.shake=Math.min(1,S.shake+0.4);S.lateral*=0.7;
    S.msg="WIND PUSHED YOU OFF THE LANE — FLOAT +3%";}
  S.alt=clamp(S.alt+climb*dt,60,2400);
+ if(S.altFork)S.alt=lerp(S.alt,S.altTarget,dt*0.55);
  S.gust=Math.sin(S.t*0.9)* (S.choice===1?9:4);
  if(S.phase==="fly"){
    const nmPerSec=S.spd/3600*14; /* compressed time, readable legs */
    const d=Math.min(S.distLeft,nmPerSec*dt);
    const was=S.flown;S.distLeft-=d;S.flown+=d;
-   const bf=target().kind==="FREIGHT"?1.12:1;
+   const bf=(target().kind==="FREIGHT"?1.12:1)*
+     (S.alt>1200?ICE_BURN:1); /* icing drag burns 18% more */
    S.fuel=Math.max(0,S.fuel-fuelFor(d,S.thr)*bf);
+   if(!S.altFork&&S.flown>3)chooseAltFork("smoke"); /* slot closed */
    S.flyTime+=dt;if(S.alt>=600&&S.alt<=1200)S.altBand+=dt;
    /* lantern crossings: level past a dark one relights it (+$40);
       banked hard over dark water, the reef scrapes the floats */
@@ -245,7 +291,9 @@ function step(dt,keys){
    for(const ln of S.lanterns){
      const at=ln.at*total;
      if(was<at&&S.flown>=at&&!ln.lit){
-       if(Math.abs(S.bank)<=18){ln.lit=true;ln.relit=true;
+       if(S.alt<550){ln.lit=true;S.smokeLost++;
+         S.msg="SMOKE HID THE LANTERN - NO RELIGHT";}
+       else if(Math.abs(S.bank)<=18){ln.lit=true;ln.relit=true;
          S.relit++;S.lanternBonus+=LANTERN_BONUS;
          S.msg="LANTERN RELIT +$"+LANTERN_BONUS;}
        else{S.dmg.float=clamp(S.dmg.float+4,0,100);
@@ -282,7 +330,8 @@ function simLeg(leg,policy,r){
  const repair=repairBill(dmg);
  const bonus=policy.lanterns(r)*LANTERN_BONUS;
  const pay=arrived?Math.round(tg.pay*policy.kindFactor(tg,r)):0;
- return{net:pay+bonus-fuelCost-repair,arrived};
+ const fork=policy.fork?policy.fork(leg,press,tg):0;
+ return{net:pay+bonus-fuelCost-repair-fork,arrived};
 }
 function simAll(policy,seed){
  const r=mulberry(seed);let net=0,docked=0;
@@ -293,12 +342,15 @@ function simAll(policy,seed){
 const SKILLED={press:leg=>reachNM(TANK,0.62)>=leg.press.dist,
  thr:()=>0.62,landDmg:r=>({float:2+Math.floor(r()*3),
    wing:Math.floor(r()*2),tail:Math.floor(r()*2)}),
- lanterns:r=>3+Math.floor(r()*3),kindFactor:()=>1};
+ lanterns:r=>3+Math.floor(r()*3),kindFactor:()=>1,
+ fork:(leg,press,tg)=>{const f=altFork(tg.dist,press?5:2);
+   return f.pick==="ice"?f.ice:f.smoke;}};
 const BLIND={press:(leg,r)=>r()<0.85,thr:(l,p,r)=>0.9+r()*0.1,
  landDmg:r=>({float:14+Math.floor(r()*20),
    wing:6+Math.floor(r()*9),tail:4+Math.floor(r()*7)}),
  lanterns:r=>Math.floor(r()*2),
- kindFactor:(tg,r)=>tg.kind==="PAX"||tg.kind==="MEDEVAC"?0.82:1};
+ kindFactor:(tg,r)=>tg.kind==="PAX"||tg.kind==="MEDEVAC"?0.82:1,
+ fork:(leg,press,tg)=>altFork(tg.dist,press?5:2).smoke};
 function botTest(){
  const sk=simAll(SKILLED,7),bl=simAll(BLIND,7);
  const r100=reachNM(TANK,1),r62=reachNM(TANK,0.62);
@@ -325,7 +377,13 @@ function botTest(){
   campaignStrip:LEGS.length===36&&
     new Set(LEGS.map(l=>l.press.kind)).size===5&&STRIPS.length===48,
   readouts:S.spd===98&&S.alt===840&&S.hdg===47&&S.bug===52,
-  breadth:PORTS.length===24&&WORK.length===5};
+  breadth:PORTS.length===24&&WORK.length===5,
+  altForkCover:(()=>{const f=altFork(14.8,5);
+    return f.ice===75&&f.smoke===80&&f.iceOk&&
+      Math.abs(f.iceReach-15.3)<0.15&&f.pick==="ice";})(),
+  altForkFlips:altFork(17.9,5).pick==="smoke"&&
+    !altFork(17.9,5).iceOk&&altFork(6.2,2).pick==="smoke"&&
+    altFork(6.2,2).smoke===40};
  return{skilled:sk,blind:bl,reach100:+r100.toFixed(2),
   reach62:+r62.toFixed(2),checks,
   pass:Object.values(checks).every(Boolean)};
@@ -697,6 +755,22 @@ function pillTag(cx,cy,label,size,fill,stroke,color){
  txt(label,cx,cy+size*0.36,size,color,"center","800");
  return w;
 }
+function drawAltForkLayers(t){
+ /* the fork in the world, no panel: an ice shelf above the slot,
+    a smoke bank below it, aircraft holding 840 FT between them */
+ for(let i=0;i<9;i++){
+   const x=150+i*92+Math.sin(t*0.7+i)*6;
+   ell(x,182+((i*37)%14),62,15,"rgba(214,236,248,.55)");
+   ell(x-24,190+((i*53)%10),40,11,"rgba(240,250,255,.50)");}
+ ctx.fillStyle="rgba(255,255,255,.9)";
+ for(let i=0;i<26;i++){
+   const x=140+((i*173)%740),y=172+((i*61)%30);
+   ctx.fillRect(x,y,3,3);ctx.fillRect(x-3,y+1,9,1.4);}
+ for(let i=0;i<10;i++){
+   const x=90+i*98+Math.sin(t*0.5+i*1.3)*10;
+   ell(x,466+((i*41)%20),84,22,"rgba(70,56,46,.52)");
+   ell(x+34,484+((i*29)%16),62,17,"rgba(102,80,60,.44)");}
+}
 function drawWind(t){
  /* in-world crosswind: three ribbons bending off the storm side,
     pushing the aircraft off the lane — one tag, no panel */
@@ -766,7 +840,7 @@ function drawGiantReadouts(){
  cell(x+335,"HDG \u2192 VELA",String(Math.round(S.hdg)).padStart(3,"0")+
    "\u00b0\u2192"+String(S.bug).padStart(3,"0")+"\u00b0","#ffd97a");
  /* ALT is the giant: biggest number on the bar */
- cell(x+570,"ALT",Math.round(S.alt)+" FT","#b8f0c8",46);
+ cell(x+570,"ALT \u00b7 CLEAR SLOT",Math.round(S.alt)+" FT","#b8f0c8",46);
 }
 function drawFlankDials(pose){
  /* iter8's discipline dials, FLANKING not replacing: two slim
@@ -1152,6 +1226,7 @@ function render(t){
  drawShore(t);
  drawRing(t);
  drawLanterns(t); /* after the ring: DARK tag never clips behind it */
+ if(S.scene==="cover"||!S.scene)drawAltForkLayers(t);
  const pose=S.pose||{x:512,y:400,s:0.88,bank:S.bank};
  if(S.scene!=="debrief"&&S.scene!=="touchdown")drawWind(t);
  if(S.scene==="cover"||!S.scene)drawBankArc(pose);
@@ -1181,13 +1256,16 @@ function render(t){
  drawFlankDials(pose); /* dials flank; bar/throttle/strip stay */
  drawLanternTags();
  drawThrottleBar();
- pillTag(118,558,"LANTERNS "+
-   S.lanterns.filter(l=>l.lit).length+"/"+LANTERNS_PER_LEG+
-   " +"+fmt$(S.lanternBonus),16,
-   "rgba(24,18,8,.90)","rgba(232,184,74,.85)","#ffe2a0");
- pillTag(906,558,"FLOAT "+Math.round(S.dmg.float)+
-   "% \u00b7 REPAIR -"+fmt$(repairBill(S.dmg)),16,
-   "rgba(26,12,8,.90)","rgba(255,122,90,.85)","#ffd9c9");
+ /* iter10: chips SWAPPED for the one priced discipline fork —
+    same two pill slots, no added density */
+ const fk=altFork(target().dist,
+   S.lanterns.filter(l=>!l.lit).length);
+ pillTag(118,558,"S \u2193 SMOKE "+SMOKE_ALT+"FT -"+fmt$(fk.smoke),16,
+   S.altFork==="smoke"?"rgba(52,40,30,.96)":"rgba(26,20,14,.90)",
+   "rgba(214,178,140,.9)","#f0ddc4");
+ pillTag(906,558,"W \u2191 ICE "+ICE_ALT+"FT -"+fmt$(fk.ice),16,
+   S.altFork==="ice"?"rgba(20,44,62,.96)":"rgba(10,26,38,.90)",
+   "rgba(168,220,248,.9)","#d8f2ff");
  drawCampaignStrip();
  if(S.phase==="fly"&&S.msg)
    pillTag(512,198,S.msg,21,"rgba(8,20,26,.90)","#ffd97a","#fff6dd");
@@ -1226,6 +1304,8 @@ addEventListener("keydown",e=>{
  keys[e.code]=true;
  if(e.code==="Digit1")chooseFork(1);
  if(e.code==="Digit2")chooseFork(2);
+ if(e.code==="KeyW")chooseAltFork("ice");
+ if(e.code==="KeyS")chooseAltFork("smoke");
  if(e.code==="KeyG")S.guide=!S.guide;
  if(e.code==="Enter"&&S.phase==="done"){
    const keep={dmg:{float:8,wing:5,tail:3}, /* repaired at landing */
@@ -1255,8 +1335,8 @@ requestAnimationFrame(frame);
 
 /* headless proof surface */
 window.__game={S,LEGS,PORTS,HAZARDS,WORK,STRIPS,OBJECT_COUNT,
- reachNM,fuelPlan,repairBill,makeLanterns,botTest,
- chooseFork,landNow,step,resetLeg};
+ reachNM,fuelPlan,repairBill,makeLanterns,botTest,altFork,
+ chooseFork,chooseAltFork,landNow,step,resetLeg};
 if(q.get("test")==="1"){
  const out=botTest();
  document.title="BOT "+(out.pass?"PASS":"FAIL")+" "+JSON.stringify(out);

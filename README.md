@@ -8,8 +8,8 @@ Entry for [best-flight-game-20261219-1200](https://make.fun/bounty/best-flight-g
 
 ![cover](screenshots/1-cover.jpg)
 
-A seaplane medevac flight game, iter9 cover (iter7 composition
-restored, discipline dials flanking). Every leg is one
+A seaplane medevac flight game, iter10 cover (iter9 composition,
+one priced in-flight discipline fork swapped in, nothing added). Every leg is one
 priced decision: **1 PRESS** 14.8 NM to Vela Clinic for $900 (fever
 104.1°) through the storm, or **2 HIDE** 6.2 NM to Kala Cove for $320
 and wait it out.
@@ -25,8 +25,15 @@ burn grows with throttle squared, so a full 3.2 t tank reaches
 **18.1 NM at 62%** (enough) but only **12.0 NM at 100%** (dry).
 Breadth is ONE slim campaign strip along the bottom — all 36 legs as
 dots coloured by work kind, current leg ringed, **36 LEGS · 24 PORTS ·
-5 WORK · 48 STRIPS** — with two minimal chips (lanterns 7/12
-+$160, cracked float 38% repair -$272). The discipline dials flank
+5 WORK · 48 STRIPS**. The two bottom chips are the in-flight
+discipline fork: the **840 FT clear slot** (ALT, the giant readout)
+is closing between an ice shelf above and a smoke bank below —
+**W climb into ICE 1400 FT, -$75** (+18% burn cuts reach 18.1 to
+15.3 NM, wing ice +9%, drag slows the fever run) or **S sink into
+SMOKE 400 FT, -$80** (sweet burn, but the murk hides half the dark
+lantern chain: 2 relights lost). Near-equal on the clinic leg;
+smoke wins short shelter legs, ice cannot reach on long ones, and
+dithering past 3 NM closes the slot into smoke for you. The discipline dials flank
 the scene in two slim cockpit pillars — **SPD 98 KT + BANK 18° ≤24°**
 (-4 KT bleed) left, **WIND 18 KT + THROTTLE 62% → 18.1 NM** right —
 flanking the bar/throttle/strip, never replacing them. Ahead above
@@ -53,6 +60,7 @@ include wind-drift cancellation at 24° bank and bank energy bleed).
 ## Controls
 - `1` / `2` — choose PRESS / HIDE fork
 - `↑` `↓` — throttle · `←` `→` — bank (into the wind)
+- `W` — climb into icing 1400 FT · `S` — sink into smoke 400 FT
 - `Enter` — land when the lane is ahead, then next leg
 - `R` — restart leg · click plaques to choose
 
@@ -60,5 +68,6 @@ include wind-drift cancellation at 24° bank and bank energy bleed).
 Open `game/index.html` in any browser. No build step, no dependencies.
 Shot poses: `?scene=cover|chase|touchdown|debrief`, proof: `?test=1`.
 
-VM in-session authored rewrite, iter9 (iter7 restored + giant ALT +
-flanking dials + ring/runway ahead), 20 Dec 2026. MIT licensed.
+VM in-session authored rewrite, iter10 (iter9 + priced smoke/icing
+altitude fork, chips swapped not added, ALT sparse giant), 20 Dec
+2026. MIT licensed.
