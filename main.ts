@@ -1,7 +1,7 @@
 // STORM LANTERN — press 14.8 NM for $900 or hide 6.2 NM for $320.
 // Seaplane medevac: 18 KT crosswind drift, bank-arc lantern relight (<=18 deg, +$40),
 // throttle-squared burn (62% reaches 18.1 NM, 100% only 12.0 NM), 36 legs / 24 ports.
-// Iter10: priced altitude fork — W ice 1400FT -$75 vs S smoke 400FT -$80, ALT 840 clear slot.
+// Iter11: TIMED fork priced kt/$/s — SLOT CLOSES 66s; S smoke 400FT -$80 98KT +0s vs W ice 1400FT -$75 86KT +76s.
 // Dossier entrypoint below is the fresh make.fun kit starter; the game lives in game/.
 const STORM_LANTERN_ENTRY = "storm-lantern-flight-20261220";
 void STORM_LANTERN_ENTRY;
