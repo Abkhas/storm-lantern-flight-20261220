@@ -10,14 +10,27 @@ Throttle is the second lever, and it is real: burn grows with throttle
 squared, so a full 3.2 t tank reaches **12.0 NM at 100%** (not enough)
 but **18.1 NM at 62%** (enough). The reach lines are painted on the
 water between the giant dials. Your starboard float is cracked 38% —
-repair is float% × $3, charged in the delivered ledger, so land gentle
-(78 KT, 200 FT) or pay for it.
+repairs are charged per system in the delivered ledger, so land
+gentle (78 KT, 200 FT) or pay for it.
 
 36 legs, 24 ports, 18 hazards — counted on the cover HUD, beside a
 giant compass heading tape (HDG 047°, clinic bug 052°) and four
-detailed dials (limit arcs, tick numerals, digital windows). The
-world is a shaded perspective valley: converging water lane, field
-patches, beach/cliff shorelines, faceted snow-capped ridges.
+detailed dials (limit arcs, tick numerals, digital windows). Depth
+under the fork: **5 work kinds** (medevac fever clock, freight +12%
+burn, mail deadline, pax bank limit, survey photo band — work board
+on the cover), **3 damage systems** (floats/wheels 38% -$114, wing
+22% -$88 bank drift, tail 14% -$70 heading wobble; repair total
+-$272), a **fuel planner** pricing 50/62/75/100% throttle against
+the leg (chase shot), **48 generated landing strips** (2 per port,
+seeded length/heading/surface), a **landing profile** with glide
+gate 78 KT / 200 FT and touchdown zone (touchdown shot), and the
+signature **storm-lantern chain**: 12 lanterns mark the safe water,
+the storm blows 5 dark on the press route — fly level past a dark
+one to relight it for +$40, cross it banked and the reef scrapes
+your floats. Ledger: $900 pay + $160 lantern bonus - $62 fuel -
+$272 repairs = **$726 net**. The world is a shaded perspective
+valley: converging water lane, field patches, beach/cliff
+shorelines, faceted snow-capped ridges.
 Skilled play (62% throttle, gentle
 landings, press only when reachable) banks a profit across the season;
 blind full-throttle pressing loses money — both proven by the built-in

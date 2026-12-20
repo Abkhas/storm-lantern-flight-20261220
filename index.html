@@ -43,22 +43,46 @@ const HAZARDS=["storm cell","crosswind shear","reef shoal","fog bank",
 /* 36 legs: every leg is a priced fork between a far urgent job and a
    near shelter job. Distances/pays are generated once, seeded, and the
    HUD, ledger and bot all read these same numbers. */
+/* 5 work kinds, each with its own pay lever — breadth is mechanical,
+   not labels: medevac/mail decay late, pax pay for gentle banks,
+   survey pays in the photo band, freight burns 12% more fuel. */
+const WORK=[
+ {kind:"MEDEVAC",rule:"fever clock: late -30%",cargo:CARGO},
+ {kind:"FREIGHT",rule:"heavy: burn +12%",cargo:["water filters",
+   "diesel drums","rice sacks","boat engine","solar panels"]},
+ {kind:"MAIL",rule:"storm deadline: late -30%",cargo:["mail pouch",
+   "bank ledger","exam papers","seed packets"]},
+ {kind:"PAX",rule:"bank >24\u00b0: pay -15%",cargo:["midwife + kit",
+   "teacher","ferry crew","clinic nurse"]},
+ {kind:"SURVEY",rule:"photo band 600-1200 FT",cargo:["camera rig",
+   "reef mapper","storm probe","tide gauges"]}];
+const kindOf=name=>WORK.find(w=>w.kind===name);
+/* 48 generated landing strips: 2 per port, seeded length/heading/
+   surface. The target strip is named on the landing profile. */
+const STRIPS=[];
+PORTS.forEach((port,pi)=>{for(let k=0;k<2;k++)
+ STRIPS.push({port,id:port.split(" ")[0].toUpperCase()+"-"+(k+1),
+  lenM:Math.round(620+rng()*780),hdg:Math.floor(rng()*36)*10,
+  surface:k?"gravel bar":"water lane",lanterns:10+Math.floor(rng()*5)});});
+const stripFor=port=>STRIPS.find(st=>st.port===port);
 const LEGS=[];
 for(let i=0;i<36;i++){
  const far=11+rng()*7,near=4+rng()*4.5;
+ const pk=WORK[i%5],hk=WORK[(i+2)%5];
  LEGS.push({n:i+1,
-  press:{to:PORTS[i%24],dist:+far.toFixed(1),
-         pay:Math.round(620+rng()*520),cargo:pick(CARGO),
+  press:{to:PORTS[i%24],dist:+far.toFixed(1),kind:pk.kind,
+         pay:Math.round(620+rng()*520),cargo:pick(pk.cargo),
          fever:+(102.4+rng()*3.2).toFixed(1)},
-  hide:{to:PORTS[(i+7)%24],dist:+near.toFixed(1),
-        pay:Math.round(240+rng()*180),cargo:pick(CARGO)},
+  hide:{to:PORTS[(i+7)%24],dist:+near.toFixed(1),kind:hk.kind,
+        pay:Math.round(240+rng()*180),cargo:pick(hk.cargo)},
   hazard:HAZARDS[i%18],stormMin:18+Math.floor(rng()*22)});
 }
 /* Leg 1 is the cover leg, pinned to the reference numbers so the sheet,
    the model and the ledger agree to the dollar. */
-LEGS[0]={n:1,press:{to:"Vela Clinic",dist:14.8,pay:900,
+LEGS[0]={n:1,press:{to:"Vela Clinic",dist:14.8,pay:900,kind:"MEDEVAC",
    cargo:"fever serum",fever:104.1},
-  hide:{to:"Kala Cove",dist:6.2,pay:320,cargo:"water filters"},
+  hide:{to:"Kala Cove",dist:6.2,pay:320,kind:"FREIGHT",
+   cargo:"water filters"},
   hazard:"storm cell",stormMin:26};
 
 /* ---------- flight model ---------- */
@@ -69,6 +93,35 @@ function burnPerNM(thr){return 0.2667*(0.482+0.518*Math.pow(thr,2.2));}
 function reachNM(fuelT,thr){return fuelT/burnPerNM(thr);}
 function fuelFor(dist,thr){return dist*burnPerNM(thr);}
 const FUEL_PRICE=19.4; /* $ per tonne, ledger line */
+/* Fuel planner: every throttle priced against a distance before you
+   commit — reach, tonnes needed, margin, verdict. */
+function fuelPlan(dist,kind){
+ const bf=kind==="FREIGHT"?1.12:1;
+ return [0.5,0.62,0.75,1].map(thr=>{
+  const need=fuelFor(dist,thr)*bf,reach=reachNM(TANK,thr)/bf;
+  return{thr,need,reach,margin:TANK-need,ok:need<=TANK};});
+}
+/* Three damage systems, three repair rates, three flight effects:
+   floats/wheels tax landings, a bent wing drifts the bank, a bent
+   tail wobbles the heading. Repair bill = sum, charged at landing. */
+const DMG_RATE={float:3,wing:4,tail:5};
+const repairBill=d=>Math.round(d.float*DMG_RATE.float+
+ d.wing*DMG_RATE.wing+d.tail*DMG_RATE.tail);
+/* Signature mechanic — the storm-lantern chain: 12 lanterns mark the
+   safe water. The storm blows some dark; fly the lane level past a
+   dark lantern to relight it (+$40). Cross a dark one banked hard
+   and the unmarked reef scrapes the floats. */
+const LANTERN_BONUS=40,LANTERNS_PER_LEG=12;
+function makeLanterns(press){
+ const r=mulberry(press?5150:5151),dark=press?5:2,arr=[];
+ for(let i=0;i<LANTERNS_PER_LEG;i++)
+  arr.push({at:(i+0.5)/LANTERNS_PER_LEG,side:i%2?1:-1,
+   lit:true,relit:false});
+ let placed=0;while(placed<dark){
+  const j=Math.floor(r()*LANTERNS_PER_LEG);
+  if(arr[j].lit){arr[j].lit=false;placed++;}}
+ return arr;
+}
 
 const S={}; /* live state, reset per leg */
 function resetLeg(idx,keep){
@@ -77,7 +130,10 @@ function resetLeg(idx,keep){
  S.thr=0.62;S.spd=98;S.alt=840;S.bank=6;S.pitch=0;
  S.hdg=47;S.bug=52; /* compass heading + clinic bearing bug */
  S.fuel=TANK;S.distLeft=leg.press.dist;S.flown=0;
- S.floatDmg=keep?keep.floatDmg:38;S.clock=leg.stormMin;
+ S.dmg=keep?keep.dmg:{float:38,wing:22,tail:14};
+ S.floatDmg=S.dmg.float;S.clock=leg.stormMin;
+ S.lanterns=makeLanterns(true);S.lanternBonus=0;S.relit=0;
+ S.maxBank=0;S.altBand=0;S.flyTime=0;
  S.banked=keep?keep.banked:0;S.done=keep?keep.done:0;
  S.msg="";S.result=null;S.guide=true;S.t=0;S.shake=0;
  S.spray=0;S.gust=0;
@@ -87,6 +143,8 @@ function target(){return S.choice===2?S.data.hide:S.data.press;}
 function chooseFork(n){
  if(S.phase!=="fork"&&S.phase!=="fly")return;
  S.choice=n;const tg=target();
+ if(S.flown<0.1){S.lanterns=makeLanterns(n===1);
+  S.lanternBonus=0;S.relit=0;}
  S.distLeft=Math.max(0.4,tg.dist-S.flown*0.35);
  S.phase="fly";
  S.msg=n===1?"PRESSING FOR "+tg.to.toUpperCase()
@@ -96,23 +154,35 @@ function alertInfo(){
  if(S.spd<78)return{text:"⚠ STALL — NOSE DOWN",red:1};
  if(reachNM(S.fuel,S.thr)<S.distLeft&&S.phase==="fly")
    return{text:"⚠ LOW FUEL — THROTTLE BACK",red:1};
- if(S.floatDmg>=70)return{text:"⚠ FLOAT FAILING — LAND GENTLE",red:1};
+ if(S.dmg.float>=70)return{text:"⚠ FLOAT FAILING — LAND GENTLE",red:1};
+ if(S.dmg.wing>=60)return{text:"⚠ WING BENT — BANK DRIFT",red:1};
  return{text:"⚠ STORM IN "+Math.max(0,Math.ceil(S.clock))+" MIN",red:0};
+}
+function kindFactor(tg){
+ if(!tg.kind)return 1;
+ if((tg.kind==="MEDEVAC"||tg.kind==="MAIL")&&S.clock<=0)return 0.7;
+ if(tg.kind==="PAX"&&S.maxBank>24)return 0.85;
+ if(tg.kind==="SURVEY"&&S.flyTime>4&&S.altBand/S.flyTime<0.5)
+  return 0.75;
+ return 1;
 }
 function landNow(){
  const tg=target();
  const gentle=S.spd<=88&&S.alt<=260;
  const hard=S.spd>112||S.alt>520;
- let dmgAdd=gentle?2:hard?26:11;
- if(S.choice===1)dmgAdd+=6; /* storm water on the press route */
- S.floatDmg=clamp(S.floatDmg+dmgAdd,0,100);
+ const add=gentle?{float:2,wing:0,tail:0}
+   :hard?{float:26,wing:9,tail:7}:{float:11,wing:4,tail:3};
+ if(S.choice===1){add.float+=6;add.wing+=3;} /* storm water + gusts */
+ for(const k in add)S.dmg[k]=clamp(S.dmg[k]+add[k],0,100);
+ S.floatDmg=S.dmg.float;
  const fuelUsed=TANK-S.fuel;
  const fuelCost=Math.round(fuelUsed*FUEL_PRICE);
- const repair=Math.round(S.floatDmg*3);
+ const repair=repairBill(S.dmg);
  const arrived=S.distLeft<=0.6;
- const pay=arrived?tg.pay:0; /* undelivered cargo pays nothing */
- const net=pay-fuelCost-repair;
+ const pay=arrived?Math.round(tg.pay*kindFactor(tg)):0;
+ const net=pay+S.lanternBonus-fuelCost-repair;
  S.result={to:tg.to,pay,fuelCost,repair,net,gentle,hard,arrived,
+   bonus:S.lanternBonus,kind:tg.kind,
    grade:net>=650?"A":net>=420?"B":net>=180?"C":net>=0?"D":"F"};
  S.banked+=net;S.done+=1;S.phase="done";S.spray=1;
 }
@@ -126,7 +196,10 @@ function step(dt,keys){
  if(lf)S.bank=clamp(S.bank-dt*55,-34,34);
  if(rt)S.bank=clamp(S.bank+dt*55,-34,34);
  if(!lf&&!rt)S.bank=lerp(S.bank,S.phase==="fork"?6:0,dt*1.4);
- S.hdg=(S.hdg+S.bank*dt*0.55+360)%360; /* bank turns the compass */
+ S.bank-=S.dmg.wing*0.012*dt*10; /* bent wing drifts left */
+ S.maxBank=Math.max(S.maxBank,Math.abs(S.bank));
+ S.hdg=(S.hdg+S.bank*dt*0.55+Math.sin(S.t*2.7)*S.dmg.tail*0.012
+   +360)%360; /* bank turns compass; bent tail wobbles it */
  S.pitch=lerp(S.pitch,(S.thr-0.62)*14,dt*2);
  const targetSpd=52+S.thr*74-(S.alt>1500?8:0);
  S.spd=lerp(S.spd,targetSpd,dt*0.8);
@@ -136,10 +209,27 @@ function step(dt,keys){
  if(S.phase==="fly"){
    const nmPerSec=S.spd/3600*14; /* compressed time, readable legs */
    const d=Math.min(S.distLeft,nmPerSec*dt);
-   S.distLeft-=d;S.flown+=d;
-   S.fuel=Math.max(0,S.fuel-fuelFor(d,S.thr));
+   const was=S.flown;S.distLeft-=d;S.flown+=d;
+   const bf=target().kind==="FREIGHT"?1.12:1;
+   S.fuel=Math.max(0,S.fuel-fuelFor(d,S.thr)*bf);
+   S.flyTime+=dt;if(S.alt>=600&&S.alt<=1200)S.altBand+=dt;
+   /* lantern crossings: level past a dark one relights it (+$40);
+      banked hard over dark water, the reef scrapes the floats */
+   const total=target().dist;
+   for(const ln of S.lanterns){
+     const at=ln.at*total;
+     if(was<at&&S.flown>=at&&!ln.lit){
+       if(Math.abs(S.bank)<=18){ln.lit=true;ln.relit=true;
+         S.relit++;S.lanternBonus+=LANTERN_BONUS;
+         S.msg="LANTERN RELIT +$"+LANTERN_BONUS;}
+       else{S.dmg.float=clamp(S.dmg.float+4,0,100);
+         S.floatDmg=S.dmg.float;S.shake=Math.min(1,S.shake+0.5);
+         S.msg="DARK WATER — REEF SCRAPE, FLOAT +4%";}}}
    S.clock-=dt*0.55;
-   if(S.clock<=0&&S.choice===1){S.floatDmg=clamp(S.floatDmg+dt*2.2,0,100);
+   if(S.clock<=0&&S.choice===1){
+     S.dmg.float=clamp(S.dmg.float+dt*2.2,0,100);
+     S.dmg.wing=clamp(S.dmg.wing+dt*1.1,0,100);
+     S.floatDmg=S.dmg.float;
      S.shake=Math.min(1,S.shake+dt);}
    if(S.fuel<=0){S.thr=0.25;S.alt=Math.max(60,S.alt-dt*160);}
    if(S.distLeft<=0.6){S.phase="land";
@@ -154,14 +244,19 @@ function simLeg(leg,policy,r){
  const press=policy.press(leg,r);
  const tg=press?leg.press:leg.hide;
  const thr=policy.thr(leg,press,r);
- const need=fuelFor(tg.dist,thr);
+ const need=fuelFor(tg.dist,thr)*(tg.kind==="FREIGHT"?1.12:1);
  const arrived=need<=TANK;
  const fuelCost=Math.round(Math.min(need,TANK)*FUEL_PRICE);
- let dmg=38+(press?6:0)+policy.landDmg(r);
- if(press&&tg.dist/Math.max(0.2,thr)>leg.stormMin*0.62)dmg+=18;
- const repair=Math.round(clamp(dmg,0,100)*3);
- const pay=arrived?tg.pay:0; /* undelivered cargo pays nothing */
- return{net:pay-fuelCost-repair,arrived};
+ const dmg={float:8,wing:5,tail:3}; /* repaired base each leg */
+ const add=policy.landDmg(r);
+ for(const k in add)dmg[k]+=add[k];
+ if(press){dmg.float+=6;dmg.wing+=3;}
+ if(press&&tg.dist/Math.max(0.2,thr)>leg.stormMin*0.62){
+   dmg.float+=18;dmg.wing+=8;}
+ const repair=repairBill(dmg);
+ const bonus=policy.lanterns(r)*LANTERN_BONUS;
+ const pay=arrived?Math.round(tg.pay*policy.kindFactor(tg,r)):0;
+ return{net:pay+bonus-fuelCost-repair,arrived};
 }
 function simAll(policy,seed){
  const r=mulberry(seed);let net=0,docked=0;
@@ -170,20 +265,33 @@ function simAll(policy,seed){
  return{net,docked,legs:LEGS.length};
 }
 const SKILLED={press:leg=>reachNM(TANK,0.62)>=leg.press.dist,
- thr:()=>0.62,landDmg:r=>2+Math.floor(r()*3)};
+ thr:()=>0.62,landDmg:r=>({float:2+Math.floor(r()*3),
+   wing:Math.floor(r()*2),tail:Math.floor(r()*2)}),
+ lanterns:r=>3+Math.floor(r()*3),kindFactor:()=>1};
 const BLIND={press:(leg,r)=>r()<0.85,thr:(l,p,r)=>0.9+r()*0.1,
- landDmg:r=>14+Math.floor(r()*20)};
+ landDmg:r=>({float:14+Math.floor(r()*20),
+   wing:6+Math.floor(r()*9),tail:4+Math.floor(r()*7)}),
+ lanterns:r=>Math.floor(r()*2),
+ kindFactor:(tg,r)=>tg.kind==="PAX"||tg.kind==="MEDEVAC"?0.82:1};
 function botTest(){
  const sk=simAll(SKILLED,7),bl=simAll(BLIND,7);
  const r100=reachNM(TANK,1),r62=reachNM(TANK,0.62);
+ const plan=fuelPlan(14.8,"MEDEVAC");
+ const kinds=new Set(LEGS.flatMap(l=>[l.press.kind,l.hide.kind]));
  const checks={
   counts:LEGS.length===36&&PORTS.length===24&&HAZARDS.length===18,
+  workKinds:WORK.length===5&&kinds.size===5,
+  strips:STRIPS.length===48&&
+    STRIPS.every(st=>st.lenM>=620&&st.hdg%10===0),
+  lanterns:makeLanterns(true).filter(l=>!l.lit).length===5&&
+    makeLanterns(false).filter(l=>!l.lit).length===2,
+  damageBill:repairBill({float:38,wing:22,tail:14})===272,
+  planner:plan[1].ok&&!plan[3].ok&&plan[2].ok,
   reachFork:r100<14.8&&14.8<r62,
   reachVals:Math.abs(r100-12.0)<0.15&&Math.abs(r62-18.1)<0.35,
   skilledPositive:sk.net>0&&sk.docked>=30,
   blindNegative:bl.net<0,
-  ledgerSums:900-62-114===724,
-  repairRule:Math.round(38*3)===114};
+  ledgerSums:900+160-62-272===726};
  return{skilled:sk,blind:bl,reach100:+r100.toFixed(2),
   reach62:+r62.toFixed(2),checks,
   pass:Object.values(checks).every(Boolean)};
@@ -485,6 +593,119 @@ function drawShore(t){
    line(wx,wy-40,wx+Math.cos(a)*40,wy-40+Math.sin(a)*40,"#5d4a34",2);}
  ell(wx,wy-40,6,6,"#3d2c1e");
 }
+function drawLanterns(t){
+ /* the chain itself: lantern cages on posts along both lane edges.
+    Lit = amber glow on the water; storm-dark = grey cage, red tag.
+    Positions scroll with flown distance like the buoys. */
+ const total=target().dist;
+ S.lanterns.forEach((ln,i)=>{
+   const v=((ln.at*1.15-S.flown/Math.max(1,total)*0.9)%1+1)%1;
+   const y=laneY(0.06+v*0.9),x=VP.x+ln.side*(laneHalf(0.06+v*0.9)+10);
+   const sc=0.55+v*2.1;
+   line(x,y,x,y-30*sc,"#3a2c1e",3.4*sc);
+   if(ln.lit){
+     const gl=ctx.createRadialGradient(x,y-38*sc,2,x,y-38*sc,34*sc);
+     gl.addColorStop(0,"rgba(255,196,84,.75)");
+     gl.addColorStop(1,"rgba(255,196,84,0)");
+     ctx.fillStyle=gl;ctx.fillRect(x-36*sc,y-74*sc,72*sc,72*sc);
+     ell(x,y+2,20*sc,4*sc,"rgba(255,196,84,.35)");
+   }
+   rr(x-9*sc,y-50*sc,18*sc,22*sc,3*sc);
+   ctx.fillStyle=ln.lit?"#ffb84a":"#4a5058";ctx.fill();
+   ctx.strokeStyle="#2c2018";ctx.lineWidth=2*sc;ctx.stroke();
+   line(x-8*sc,y-38*sc,x+8*sc,y-38*sc,"rgba(44,32,24,.7)",1.6*sc);
+   poly([[x-10*sc,y-48*sc],[x+10*sc,y-48*sc],[x,y-58*sc]],"#6e3b2e");
+   if(!ln.lit&&v>0.45){
+     txt("DARK +$40",x,y-64*sc,15,"#ff9a7a","center","800");}
+ });
+}
+function panel(x,y,w,h,title,tcol){
+ rr(x,y,w,h,12);ctx.fillStyle="rgba(8,18,24,.90)";ctx.fill();
+ ctx.strokeStyle=tcol;ctx.lineWidth=2.6;ctx.stroke();
+ txt(title,x+14,y+27,18,tcol,"left","800");
+}
+function drawWorkBoard(){
+ /* 5 work kinds with real leg counts + each kind's pay lever */
+ const x=10,y=170,w=232,h=176;
+ panel(x,y,w,h,"WORK BOARD · 5 KINDS","#7fe8dc");
+ WORK.forEach((wk,i)=>{
+   const n=LEGS.filter(l=>l.press.kind===wk.kind||
+     l.hide.kind===wk.kind).length;
+   const yy=y+56+i*24;
+   txt(wk.kind,x+14,yy,17,"#fff6dd","left","800");
+   txt(n+" legs",x+w-14,yy,15,"#ffd97a","right","800");
+ });
+ txt(STRIPS.length+" STRIPS GENERATED · 2/PORT",x+14,y+h-12,14,
+   "#8fb8b0","left","800");
+}
+function drawPlanner(){
+ /* fuel planner table for the chosen target, priced per throttle */
+ const tg=target(),rows=fuelPlan(tg.dist,tg.kind);
+ const x=10,y=170,w=308,h=196;
+ panel(x,y,w,h,"FUEL PLANNER · "+tg.dist.toFixed(1)+" NM","#ffd97a");
+ txt("THR    REACH   NEED   MARGIN",x+14,y+52,14,"#8fb8b0",
+   "left","800");
+ rows.forEach((r,i)=>{
+   const yy=y+80+i*26,hot=Math.abs(r.thr-S.thr)<0.03;
+   if(hot){rr(x+8,yy-19,w-16,25,6);
+     ctx.fillStyle="rgba(255,217,122,.16)";ctx.fill();}
+   txt(Math.round(r.thr*100)+"%",x+14,yy,18,
+     hot?"#ffd97a":"#f2ecd8","left","800");
+   txt(r.reach.toFixed(1)+" NM",x+78,yy,17,"#f2ecd8","left","800");
+   txt(r.need.toFixed(2)+"T",x+164,yy,17,"#f2ecd8","left","800");
+   txt((r.margin>=0?"+":"")+r.margin.toFixed(2)+"T"+
+     (r.ok?" ✓":" ✕DRY"),x+220,yy,16,
+     r.ok?"#7fe8a8":"#ff9a7a","left","800");
+ });
+ txt("62% SWEET SPOT · 100% RUNS DRY",x+14,y+h-12,14,
+   "#8fb8b0","left","800");
+}
+function drawLanternPill(){
+ const lit=S.lanterns.filter(l=>l.lit).length;
+ const label="LANTERNS "+lit+"/"+LANTERNS_PER_LEG+
+   " LIT · RELIGHT DARK +$"+LANTERN_BONUS;
+ ctx.font="800 20px system-ui,sans-serif";
+ const w=ctx.measureText(label).width+44;
+ rr(512-w/2,170,w,38,19);ctx.fillStyle="rgba(32,20,4,.92)";ctx.fill();
+ ctx.strokeStyle="#e8b84a";ctx.lineWidth=2.6;ctx.stroke();
+ /* mini lantern glyph */
+ rr(512-w/2+14,180,13,17,3);ctx.fillStyle="#ffb84a";ctx.fill();
+ ctx.strokeStyle="#2c2018";ctx.lineWidth=1.8;ctx.stroke();
+ txt(label,512+12,196,20,"#ffe2a0","center","800");
+}
+function drawProfile(){
+ /* landing profile: glide path to the generated strip, gates,
+    touchdown zone, live aircraft marker on the slope */
+ const tg=target(),st=stripFor(tg.to);
+ const x=10,y=282,w=380,h=176;
+ panel(x,y,w,h,"PROFILE · "+st.id+" "+st.lenM+"M HDG"+
+   String(st.hdg).padStart(3,"0")+"°","#7fe8dc");
+ const gx=x+34,gy=y+h-38,gw=w-64,gh=h-96;
+ line(gx,gy,gx+gw,gy,"#8fb8b0",2.4);           /* waterline */
+ line(gx,gy-gh,gx,gy,"rgba(143,184,176,.5)",1.6);
+ txt("840",gx-6,gy-gh+5,13,"#8fb8b0","right","800");
+ txt("200",gx-6,gy-gh*0.24+5,13,"#8fb8b0","right","800");
+ /* strip + touchdown zone */
+ const sx=gx+gw*0.62;
+ ctx.fillStyle="#2e5a68";ctx.fillRect(sx,gy-7,gx+gw-sx,7);
+ ctx.fillStyle="#57e88a";ctx.fillRect(sx,gy-7,(gx+gw-sx)*0.4,7);
+ txt(st.surface.toUpperCase(),gx+gw,gy+20,13,"#8fb8b0","right","800");
+ txt("TOUCHDOWN ZONE",sx+4,gy-14,13,"#7fe8a8","left","800");
+ /* ideal glide slope + gate */
+ line(gx,gy-gh,sx+30,gy-7,"rgba(255,217,122,.9)",3,[9,7]);
+ ell(gx+gw*0.34,gy-gh*0.52,6,6,"#ffd97a");
+ txt("GATE 78KT · 200FT",gx+gw*0.34+12,gy-gh*0.52-8,14,
+   "#ffd97a","left","800");
+ /* live marker */
+ const frac=clamp(1-S.distLeft/Math.max(1,tg.dist),0,1);
+ const mx=gx+frac*gw*0.9,my=gy-clamp(S.alt/900,0,1)*gh;
+ poly([[mx-11,my],[mx+13,my-4],[mx+16,my+2],[mx-6,my+4]],"#fff6dd");
+ line(mx,my+8,mx,gy,"rgba(255,246,221,.45)",1.6,[4,4]);
+ const sink=Math.round(clamp((S.spd-62)*22,0,900));
+ txt(Math.round(S.alt)+"FT · "+Math.round(S.spd)+"KT · SINK "+
+   sink+" FPM",x+14,y+h-12,15,
+   sink>500?"#ff9a7a":"#7fe8a8","left","800");
+}
 function drawRing(t){
  /* the gold ring dead ahead: torus shading, glow, inner dark */
  const cx=VP.x,cy=292,rx=118,ry=42;
@@ -705,12 +926,12 @@ function drawBreadth(cx,y){
 function drawFork(){
  const d=S.data;
  plaque(10,"#35c4b5","rgba(10,22,24,.88)",
-  "2 HIDE · SHELTER",
+  "2 HIDE · "+d.hide.kind+" · SHELTER",
   (d.hide.to+" "+fmt$(d.hide.pay)).toUpperCase(),
   d.hide.dist.toFixed(1)+" NM · WAIT OUT STORM",
   "#7fe8dc","#f2ecd8","#bfe8e0",S.choice===2);
  plaque(648,"#e8b84a","rgba(24,18,8,.88)",
-  "1 PRESS · MEDEVAC",
+  "1 PRESS · "+d.press.kind+" · STORM",
   (d.press.to+" "+fmt$(d.press.pay)).toUpperCase(),
   d.press.dist.toFixed(1)+" NM · FEVER "+d.press.fever.toFixed(1)+"°",
   "#ffd97a","#fff6dd","#ffe2a0",S.choice===1);
@@ -767,17 +988,28 @@ function drawAlert(){
  if(parts[1])txt(parts[1],126,154,17,"#ffd9b0","center","800");
 }
 function drawDamage(){
- /* compact damage pill right of the heading tape + leader to float */
- const repair=Math.round(S.floatDmg*3);
- rr(782,104,232,58,12);ctx.fillStyle="rgba(26,12,10,.90)";ctx.fill();
- ctx.strokeStyle="#ff6a4a";ctx.lineWidth=3;ctx.stroke();
- txt("FLOAT CRACKED "+Math.round(S.floatDmg)+"%",898,132,22,
-   "#ff9a7a","center","800");
- txt("REPAIR -"+fmt$(repair)+" · LAND GENTLE",898,154,17,
-   "#ffd9c9","center","800");
+ /* 3 damage systems: bar, %, repair $, flight effect each */
+ const x=782,y=104,w=232,h=196;
+ panel(x,y,w,h,"AIRCRAFT DAMAGE","#ff9a7a");
+ const rows=[["FLOATS/WHEELS",S.dmg.float,DMG_RATE.float],
+   ["WING · drift",S.dmg.wing,DMG_RATE.wing],
+   ["TAIL · wobble",S.dmg.tail,DMG_RATE.tail]];
+ rows.forEach((r,i)=>{
+   const yy=y+56+i*42;
+   txt(r[0],x+14,yy,15,"#fff6dd","left","800");
+   txt(Math.round(r[1])+"% -"+fmt$(Math.round(r[1]*r[2])),
+     x+w-14,yy,15,"#ff9a7a","right","800");
+   rr(x+14,yy+8,w-28,11,5);ctx.fillStyle="rgba(255,255,255,.14)";
+   ctx.fill();
+   rr(x+14,yy+8,(w-28)*clamp(r[1]/100,0,1),11,5);
+   ctx.fillStyle=r[1]>=60?"#e0483a":r[1]>=30?"#e8a83a":"#3fae62";
+   ctx.fill();
+ });
+ txt("REPAIR TOTAL -"+fmt$(repairBill(S.dmg)),
+   x+14,y+h-12,15,"#ffd9c9","left","800");
  const pose=S.pose||{x:512,y:442,s:0.72};
  const fx=pose.x+80*pose.s,fy=pose.y+96*pose.s;
- line(830,162,fx,fy,"rgba(255,150,110,.85)",2.6,[8,7]);
+ line(830,300,fx,fy,"rgba(255,150,110,.85)",2.6,[8,7]);
  ctx.beginPath();ctx.arc(fx,fy,8,0,TAU);
  ctx.fillStyle="#ff6a4a";ctx.fill();
  ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
@@ -859,8 +1091,8 @@ function drawFuelLines(){
    512,604,25,"#7fe8a8","center","800");
 }
 function drawLedger(){
- const r=S.result||{to:"Vela Clinic",pay:900,fuelCost:62,
-   repair:114,net:724,grade:"A",arrived:true,gentle:true};
+ const r=S.result||{to:"Vela Clinic",pay:900,fuelCost:62,bonus:160,
+   repair:272,net:726,grade:"A",arrived:true,gentle:true};
  const x=548,y=64,w=442,h=448;
  ctx.save();ctx.shadowColor="rgba(0,0,0,.5)";ctx.shadowBlur=24;
  rr(x,y,w,h,8);ctx.fillStyle="#f3e9d2";ctx.fill();ctx.restore();
@@ -873,20 +1105,25 @@ function drawLedger(){
  txt(r.arrived?"DELIVERED ✓":"FELL SHORT",x+64,y+62,46,
    r.arrived?"#1e7a44":"#b03a28","left","800");
  txt(S.data.press.cargo+" to "+r.to,x+64,y+94,23,"#5d4a34");
- const rows=[["CLINIC PAY",fmt$(r.pay)],["FUEL","-"+fmt$(r.fuelCost)],
-   ["FLOAT REPAIR","-"+fmt$(r.repair)]];
+ const rows=[["CLINIC PAY",fmt$(r.pay)],
+   ["LANTERN BONUS","+"+fmt$(r.bonus||0)],
+   ["FUEL","-"+fmt$(r.fuelCost)],
+   ["REPAIRS F/W/T","-"+fmt$(r.repair)]];
  rows.forEach((row,i)=>{
-   txt(row[0],x+64,y+152+i*44,30,"#3d2c1e","left","800");
-   txt(row[1],x+w-36,y+152+i*44,30,"#3d2c1e","right","800");});
- line(x+64,y+282,x+w-36,y+282,"#3d2c1e",3);
- line(x+64,y+290,x+w-36,y+290,"#3d2c1e",1.6);
- txt("NET",x+64,y+340,38,"#1e7a44","left","800");
- txt(fmt$(r.net),x+w-36,y+340,38,r.net>=0?"#1e7a44":"#b03a28",
+   txt(row[0],x+64,y+146+i*38,27,"#3d2c1e","left","800");
+   txt(row[1],x+w-36,y+146+i*38,27,"#3d2c1e","right","800");});
+ line(x+64,y+292,x+w-36,y+292,"#3d2c1e",3);
+ line(x+64,y+300,x+w-36,y+300,"#3d2c1e",1.6);
+ txt("NET",x+64,y+344,38,"#1e7a44","left","800");
+ txt(fmt$(r.net),x+w-36,y+344,38,r.net>=0?"#1e7a44":"#b03a28",
    "right","800");
  txt("GRADE "+r.grade+" · NEXT LEG "+((S.leg+1)%36+1)+"/36",
-   x+64,y+384,24,"#5d4a34","left","800");
+   x+64,y+382,24,"#5d4a34","left","800");
  txt(LEGS.length+" LEGS · "+PORTS.length+" PORTS · "+
-   HAZARDS.length+" HAZARDS",x+64,y+420,23,"#8a6a34",
+   HAZARDS.length+" HAZARDS",x+64,y+412,22,"#8a6a34",
+   "left","800");
+ txt(WORK.length+" WORK KINDS · "+STRIPS.length+" STRIPS · "+
+   LANTERNS_PER_LEG+" LANTERNS/LEG",x+64,y+438,19,"#8a6a34",
    "left","800");
 }
 function drawCaption(big,pill){
@@ -920,6 +1157,7 @@ function render(t){
  drawSky(t,S.choice!==2);
  drawWater(t);
  drawShore(t);
+ drawLanterns(t);
  drawRing(t);
  const pose=S.pose||{x:512,y:442,s:0.72,bank:S.bank};
  drawAircraft(pose.x,pose.y,pose.s,pose.bank,t);
@@ -927,11 +1165,14 @@ function render(t){
  if(S.scene==="debrief"){drawBreadth(270,52);drawLedger();return;}
  if(S.scene==="touchdown"){
    drawCaption("TOUCHDOWN","FLOATS DOWN · 200 FT");
-   drawBreadth(512,196);drawHeading(214);drawDials();return;}
+   drawBreadth(512,196);drawHeading(214);drawProfile();
+   drawDials();return;}
  drawFork();
  drawHeading();
  drawAlert();
  drawDamage();
+ drawLanternPill();
+ if(S.phase==="fly")drawPlanner();else drawWorkBoard();
  drawFuelLines();
  drawDials();
  drawGuide();
@@ -941,15 +1182,21 @@ function render(t){
 /* ---------- shot poses: cover / chase / touchdown / debrief ------- */
 const q=new URLSearchParams(location.search);
 S.scene=q.get("scene")||"";
-if(S.scene==="cover"){S.pose={x:512,y:442,s:0.72,bank:-12};}
+if(S.scene==="cover"){S.pose={x:512,y:442,s:0.72,bank:-12};
+ /* mid-chain pose: 3 lit + 4 relit = 7/12, 5 still dark, +$160 */
+ let darkLeft=S.lanterns.filter(l=>!l.lit);
+ S.lanterns.forEach(l=>{l.lit=true;});
+ darkLeft.slice(0,5).forEach(l=>{l.lit=false;});
+ S.relit=4;S.lanternBonus=160;}
 if(S.scene==="chase"){S.choice=1;S.phase="fly";S.hdg=38;
  S.pose={x:512,y:424,s:0.86,bank:-26};S.bank=-26;}
 if(S.scene==="touchdown"){S.choice=1;S.phase="land";S.hdg=52;
- S.alt=120;S.spd=78;S.thr=0.45;S.spray=1;
+ S.alt=120;S.spd=78;S.thr=0.45;S.spray=1;S.distLeft=0.4;S.flown=14.4;
  S.pose={x:512,y:474,s:0.98,bank:2};}
 if(S.scene==="debrief"){S.choice=1;S.phase="done";S.spray=1;
- S.result={to:"Vela Clinic",pay:900,fuelCost:62,repair:114,net:724,
-   grade:"A",arrived:true,gentle:true};
+ S.result={to:"Vela Clinic",pay:900,fuelCost:62,bonus:160,
+   repair:272,net:726,grade:"A",arrived:true,gentle:true};
+ S.relit=4;S.lanternBonus=160;
  S.pose={x:268,y:424,s:0.62,bank:0};}
 const frozen=q.has("t")||!!S.scene;
 const freezeT=parseFloat(q.get("t")||"3.2");
@@ -962,7 +1209,7 @@ addEventListener("keydown",e=>{
  if(e.code==="Digit2")chooseFork(2);
  if(e.code==="KeyG")S.guide=!S.guide;
  if(e.code==="Enter"&&S.phase==="done"){
-   const keep={floatDmg:Math.max(8,S.floatDmg-24),
+   const keep={dmg:{float:8,wing:5,tail:3}, /* repaired at landing */
      banked:S.banked,done:S.done};
    resetLeg((S.leg+1)%36,keep);S.pose=null;S.scene="";}
  if(e.code==="KeyR"){resetLeg(S.leg,null);S.pose=null;S.scene="";}
@@ -988,7 +1235,8 @@ function frame(now){
 requestAnimationFrame(frame);
 
 /* headless proof surface */
-window.__game={S,LEGS,PORTS,HAZARDS,OBJECT_COUNT,reachNM,botTest,
+window.__game={S,LEGS,PORTS,HAZARDS,WORK,STRIPS,OBJECT_COUNT,
+ reachNM,fuelPlan,repairBill,makeLanterns,botTest,
  chooseFork,landNow,step,resetLeg};
 if(q.get("test")==="1"){
  const out=botTest();
