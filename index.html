@@ -11,13 +11,14 @@ canvas{width:min(100vw,160vh);aspect-ratio:1024/640;display:block;
  aria-label="STORM LANTERN seaplane flight game"></canvas>
 <script>
 "use strict";
-/* STORM LANTERN iter5 (sparse) — VM authored, 20 Dec 2026.
+/* STORM LANTERN iter6 (sparse) — VM authored, 20 Dec 2026.
    One decision, priced: PRESS 14.8 NM for $900 through a storm, or
-   HIDE 6.2 NM for $320. Sparse cover: fork + turn pill + in-world
-   wind arrows, bank arc and energy tag around the aircraft + one
-   throttle bar (62% reaches 18.1 NM, 100% only 12.0 NM and runs dry).
-   Depth lives in two minimal chips and the three proof shots, each
-   built around one giant legible number. Fly 36 legs, bank the net. */
+   HIDE 6.2 NM for $320. Sparse cover kept: fork + turn pill + in-world
+   wind/bank + one throttle bar (62% reaches 18.1 NM, 100% only 12.0 NM
+   and runs dry). Iter6 adds exactly three things: ONE campaign strip
+   (36 leg dots by work kind, 24 ports, 5 work, 48 strips), a needle
+   gauge cluster (KT / FT / fuel), and a bigger ring + runway ahead fed
+   by signature amber energy ribbons from the wingtips. Chips removed. */
 const cv=document.getElementById("game"),ctx=cv.getContext("2d");
 const W=1024,H=640,TAU=Math.PI*2;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -315,7 +316,10 @@ function botTest(){
   windBank:Math.abs(windDriftKt(WIND_KT,BANK_LIMIT))<0.5&&
     windDriftKt(WIND_KT,0)>9,
   energyBleed:bankBleedKt(0)===0&&bankBleedKt(20)===5&&
-    bankBleedKt(34)===14};
+    bankBleedKt(34)===14,
+  campaignStrip:LEGS.length===36&&
+    new Set(LEGS.map(l=>l.press.kind)).size===5&&STRIPS.length===48,
+  gauges:S.spd===98&&S.alt===840&&S.fuel===TANK};
  return{skilled:sk,blind:bl,reach100:+r100.toFixed(2),
   reach62:+r62.toFixed(2),checks,
   pass:Object.values(checks).every(Boolean)};
@@ -739,7 +743,7 @@ function drawDiscipline(pose,energy){
    Math.round(S.spd)+" KT \u00b7 "+Math.round(S.alt)+" FT",25,
    "rgba(8,20,26,.90)","#8fb8b0","#f2ecd8");
  const over=Math.abs(pose.bank)>BANK_LIMIT;
- pillTag(pose.x+262,pose.y+82,
+ pillTag(pose.x+288,pose.y+56,
    "BANK "+Math.round(Math.abs(pose.bank))+"\u00b0 \u2264"+BANK_LIMIT+
    "\u00b0 \u00b7 -"+bankBleedKt(pose.bank)+" KT",25,
    over?"rgba(52,12,6,.92)":"rgba(8,20,26,.90)",
@@ -754,13 +758,13 @@ function drawTurnPill(){
 function drawThrottleBar(){
  /* the energy decision as one bar: sweet zone, live marker,
     and the full-power trap priced underneath */
- const x=242,y=540,w=540,h=88;
+ const x=266,y=498,w=492,h=96;
  rr(x,y,w,h,14);ctx.fillStyle="rgba(8,18,24,.92)";ctx.fill();
  ctx.strokeStyle="#57e88a";ctx.lineWidth=2.8;ctx.stroke();
  txt("THROTTLE "+Math.round(S.thr*100)+"% \u2192 "+
-   reachNM(S.fuel,S.thr).toFixed(1)+" NM \u2713",512,y+36,32,
+   reachNM(S.fuel,S.thr).toFixed(1)+" NM \u2713",512,y+38,31,
    "#7fe8a8","center","800");
- const bx=x+40,bw=w-80,by=y+48;
+ const bx=x+36,bw=w-72,by=y+52;
  rr(bx,by,bw,13,6);ctx.fillStyle="#46525e";ctx.fill();
  rr(bx+bw*0.55,by,bw*0.13,13,6);ctx.fillStyle="#57e88a";ctx.fill();
  rr(bx+bw*0.68,by,bw*0.17,13,6);ctx.fillStyle="#e8a83a";ctx.fill();
@@ -768,42 +772,133 @@ function drawThrottleBar(){
  const mx=bx+bw*clamp(S.thr,0,1);
  poly([[mx-9,by-7],[mx+9,by-7],[mx,by+4]],"#ffd97a");
  txt("100% \u2192 "+reachNM(S.fuel,1).toFixed(1)+
-   " NM \u2715 DRY \u00b7 TANK "+S.fuel.toFixed(1)+"T",512,y+80,23,
+   " NM \u2715 DRY \u00b7 TANK "+S.fuel.toFixed(1)+"T",512,y+86,22,
    "#ff9a7a","center","800");
 }
-function drawMinimalChips(){
- /* depth in exactly two one-line chips, bottom corners */
- pillTag(121,612,LEGS.length+" LEGS \u00b7 "+PORTS.length+
-   " PORTS \u00b7 "+HAZARDS.length+" HAZ",16,
-   "rgba(8,20,26,.88)","rgba(255,217,122,.7)","#f2ecd8");
- pillTag(903,612,"FLOAT "+Math.round(S.dmg.float)+
-   "% \u00b7 REPAIR -"+fmt$(repairBill(S.dmg)),16,
-   "rgba(26,12,8,.88)","rgba(255,122,90,.8)","#ffd9c9");
+function drawGaugeCluster(){
+ /* needle gauges, physical dials: brass rim, cream face, red zone,
+    live needle — replaces the old speed/altitude text pill */
+ const x=10,y=498,w=244,h=96;
+ rr(x,y,w,h,14);ctx.fillStyle="rgba(8,18,24,.92)";ctx.fill();
+ ctx.strokeStyle="rgba(255,217,122,.75)";ctx.lineWidth=2.6;ctx.stroke();
+ const dial=(cx,frac,val,label,redHi)=>{
+  const cy=y+42,r=37;
+  ell(cx,cy,r+4,r+4,"#8a6a34");ell(cx,cy,r,r,"#f3e9d2");
+  ell(cx,cy,r-5,r-5,"#efe0c2");
+  const ang=f=>(-225+f*270)*Math.PI/180;
+  ctx.beginPath();ctx.arc(cx,cy,r-8,ang(redHi?0.82:0),ang(redHi?1:0.14));
+  ctx.strokeStyle="#d84a34";ctx.lineWidth=5;ctx.stroke();
+  ctx.beginPath();ctx.arc(cx,cy,r-8,ang(redHi?0.45:0.14),ang(redHi?0.82:0.9));
+  ctx.strokeStyle="#3d9a5c";ctx.lineWidth=5;ctx.stroke();
+  for(let i=0;i<=8;i++){const a=ang(i/8);
+   line(cx+Math.cos(a)*(r-13),cy+Math.sin(a)*(r-13),
+        cx+Math.cos(a)*(r-6),cy+Math.sin(a)*(r-6),"#3d2c1e",2);}
+  const na=ang(clamp(frac,0,1));
+  line(cx-Math.cos(na)*7,cy-Math.sin(na)*7,
+       cx+Math.cos(na)*(r-11),cy+Math.sin(na)*(r-11),"#c22e1e",4);
+  ell(cx,cy,5.5,5.5,"#2c2018");ell(cx,cy,2.4,2.4,"#ffd97a");
+  txt(val,cx,cy+24,20,"#2c2018","center","800");
+  txt(label,cx,y+h-7,14,"#ffe2a0","center","800");};
+ dial(x+44,S.spd/140,String(Math.round(S.spd)),"KT",1);
+ dial(x+122,S.alt/2000,String(Math.round(S.alt)),"FT",1);
+ dial(x+200,S.fuel/TANK,S.fuel.toFixed(1),"T FUEL",0);
+}
+const KIND_COL={MEDEVAC:"#ff7a5a",FREIGHT:"#e8b84a",MAIL:"#7fe8dc",
+ PAX:"#b49ae8",SURVEY:"#57e88a"};
+function drawCampaignStrip(){
+ /* ONE strip carries all the breadth: every one of the 36 legs as a
+    dot coloured by its press work kind, current leg ringed, counts
+    priced at the right. No other breadth panels on the cover. */
+ const x=10,y=602,w=1004,h=32;
+ rr(x,y,w,h,9);ctx.fillStyle="rgba(8,18,24,.92)";ctx.fill();
+ ctx.strokeStyle="rgba(255,217,122,.75)";ctx.lineWidth=2.4;ctx.stroke();
+ txt("CAMPAIGN",x+16,y+22,18,"#ffd97a","left","800");
+ const x0=x+140,x1=x+612,cy=y+h/2;
+ line(x0,cy,x1,cy,"rgba(255,246,221,.35)",2.4);
+ LEGS.forEach((leg,i)=>{
+  const dx=x0+(x1-x0)*i/(LEGS.length-1);
+  ell(dx,cy,i===S.leg?7:4.6,i===S.leg?7:4.6,KIND_COL[leg.press.kind]);
+  if(i===S.leg){ctx.beginPath();ctx.arc(dx,cy,10.5,0,TAU);
+   ctx.strokeStyle="#fff6dd";ctx.lineWidth=2.6;ctx.stroke();}
+  if(i<S.leg)ell(dx,cy,2,2,"#10222c");});
+ txt("LEG "+(S.leg+1)+"/36 \u00b7 "+PORTS.length+" PORTS \u00b7 "+
+   WORK.length+" WORK \u00b7 "+STRIPS.length+" STRIPS",
+   x+w-16,y+22,17,"#f2ecd8","right","800");
+}
+function drawSignatureEnergy(t,pose){
+ /* signature energy: amber ribbons stream off both wingtips and feed
+    the lantern ring ahead — the relight chain made visible as power.
+    Dashed flow + sparks travel tip -> ring; halo rings pulse out. */
+ const cy=300;
+ for(const sd of[-1,1]){
+  const sx=pose.x+sd*188*pose.s/0.78,sy=pose.y+(sd<0?-4:36);
+  const cxp=pose.x+sd*344,cyp=pose.y-52;
+  const ex=512+sd*176,ey=cy+6;
+  const path=()=>{ctx.beginPath();ctx.moveTo(sx,sy);
+   ctx.quadraticCurveTo(cxp,cyp,ex,ey);};
+  ctx.lineCap="round";
+  path();ctx.strokeStyle="rgba(255,170,60,.20)";ctx.lineWidth=19;ctx.stroke();
+  path();ctx.strokeStyle="rgba(255,196,84,.55)";ctx.lineWidth=8;ctx.stroke();
+  path();ctx.strokeStyle="#ffe9a8";ctx.lineWidth=3;
+  ctx.setLineDash([16,22]);ctx.lineDashOffset=-t*90;ctx.stroke();
+  ctx.setLineDash([]);
+  for(let i=0;i<9;i++){const u=((i/9)+t*0.16)%1,v=1-u;
+   const px=v*v*sx+2*v*u*cxp+u*u*ex,py=v*v*sy+2*v*u*cyp+u*u*ey;
+   const r=2.2+3.4*Math.sin(u*Math.PI);
+   ell(px,py,r,r,"rgba(255,233,168,.95)");
+   ell(px,py,r*2.1,r*2.1,"rgba(255,180,70,.28)");}
+  ell(sx,sy,7,7,"#fff3cf");ell(sx,sy,14,14,"rgba(255,180,70,.35)");}
+ for(let i=0;i<2;i++){
+  ctx.beginPath();
+  ctx.ellipse(512,cy,206+i*30,76+i*15,0,0,TAU);
+  ctx.strokeStyle=i?"rgba(53,196,181,.40)":"rgba(255,196,84,.55)";
+  ctx.lineWidth=3.4;ctx.setLineDash([26,18]);
+  ctx.lineDashOffset=(i?-1:1)*t*46;ctx.stroke();ctx.setLineDash([]);}
 }
 function drawRing(t){
- /* the gold ring dead ahead: torus shading, glow, inner dark */
- const cx=VP.x,cy=292,rx=118,ry=42;
+ /* the gold ring dead ahead, BIG: torus shading, glow, and the water
+    runway running through it toward the viewer — threshold stripes,
+    centreline dashes and edge lights, wide enough to aim at */
+ const cx=VP.x,cy=300,rx=184,ry=66;
+ /* runway strip from the ring toward the viewer, under the aircraft */
+ poly([[cx-52,cy+52],[cx+52,cy+52],[cx+132,552],[cx-132,552]],
+   "rgba(13,42,56,.82)");
+ line(cx-52,cy+52,cx-132,552,"rgba(255,246,221,.85)",4);
+ line(cx+52,cy+52,cx+132,552,"rgba(255,246,221,.85)",4);
+ for(let i=0;i<5;i++){const v=i/5,y=cy+66+v*196,w=7+v*15;
+  rr(cx-w/2,y,w,9+v*13,3);
+  ctx.fillStyle="rgba(255,233,168,.92)";ctx.fill();}
+ for(let i=0;i<6;i++){const v=i/5,y=cy+58+v*238;
+  const ex=56+v*76;
+  ell(cx-ex,y,4+v*3,4+v*3,"#ffd97a");ell(cx+ex,y,4+v*3,4+v*3,"#ffd97a");}
  const pulse=1+Math.sin(t*3)*0.015;
  ctx.save();ctx.translate(cx,cy);ctx.scale(pulse,pulse);
- const glow=ctx.createRadialGradient(0,0,40,0,0,190);
- glow.addColorStop(0,"rgba(255,196,84,.34)");
+ const glow=ctx.createRadialGradient(0,0,50,0,0,280);
+ glow.addColorStop(0,"rgba(255,196,84,.36)");
  glow.addColorStop(1,"rgba(255,196,84,0)");
- ctx.fillStyle=glow;ctx.fillRect(-200,-120,400,240);
- ell(0,0,rx,ry,"rgba(16,34,52,.88)");
- /* lane seen through the ring */
- poly([[-30,ry-4],[30,ry-4],[8,-ry+8],[-8,-ry+8]],"rgba(64,110,122,.8)");
- for(let i=0;i<4;i++){const yy=ry-10-i*16;
-   line(-16+i*3,yy,16-i*3,yy,"rgba(255,214,150,.65)",2.4);}
+ ctx.fillStyle=glow;ctx.fillRect(-300,-170,600,340);
+ ell(0,0,rx,ry,"rgba(16,34,52,.90)");
+ /* runway seen through the ring, converging to the far threshold */
+ poly([[-60,ry-2],[60,ry-2],[22,-ry+10],[-22,-ry+10]],
+   "rgba(46,92,108,.95)");
+ line(-60,ry-2,-22,-ry+10,"rgba(255,246,221,.9)",3.4);
+ line(60,ry-2,22,-ry+10,"rgba(255,246,221,.9)",3.4);
+ for(let i=0;i<4;i++){const yy=ry-14-i*27,w=17-i*3.4;
+  rr(-w/2,yy,w,11-i*1.6,2);
+  ctx.fillStyle="rgba(255,233,168,.95)";ctx.fill();}
+ for(const sd of[-1,1])for(let i=0;i<4;i++)
+  rr(sd*(38-i*5)-4,ry-16-i*27,8,15-i*2.4,2),
+  ctx.fillStyle="rgba(255,246,221,.92)",ctx.fill();
  ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,TAU);
- ctx.strokeStyle="#8a5c14";ctx.lineWidth=17;ctx.stroke();
+ ctx.strokeStyle="#8a5c14";ctx.lineWidth=24;ctx.stroke();
  ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,TAU);
- ctx.strokeStyle="#e8b84a";ctx.lineWidth=12;ctx.stroke();
- ctx.beginPath();ctx.ellipse(0,-3,rx,ry,0,Math.PI*1.05,Math.PI*1.95);
- ctx.strokeStyle="#ffe9a8";ctx.lineWidth=5;ctx.stroke();
- ctx.beginPath();ctx.ellipse(0,3,rx,ry,0,Math.PI*0.1,Math.PI*0.9);
- ctx.strokeStyle="rgba(120,72,10,.85)";ctx.lineWidth=5;ctx.stroke();
- for(let i=0;i<12;i++){const a=i/12*TAU;
-   ell(Math.cos(a)*rx,Math.sin(a)*ry,4.5,4.5,
+ ctx.strokeStyle="#e8b84a";ctx.lineWidth=16;ctx.stroke();
+ ctx.beginPath();ctx.ellipse(0,-4,rx,ry,0,Math.PI*1.05,Math.PI*1.95);
+ ctx.strokeStyle="#ffe9a8";ctx.lineWidth=6;ctx.stroke();
+ ctx.beginPath();ctx.ellipse(0,4,rx,ry,0,Math.PI*0.1,Math.PI*0.9);
+ ctx.strokeStyle="rgba(120,72,10,.85)";ctx.lineWidth=6;ctx.stroke();
+ for(let i=0;i<16;i++){const a=i/16*TAU;
+   ell(Math.cos(a)*rx,Math.sin(a)*ry,6,6,
      Math.sin(t*5+i*2)>0?"#fff3c4":"#b57f22");}
  ctx.restore();
 }
@@ -971,7 +1066,7 @@ function drawAircraft(cx,cy,scale,bankDeg,t){
  ctx.restore();
 }
 
-/* ---------- HUD iter5 sparse: fork plaques, one turn pill,
+/* ---------- HUD iter6 sparse: fork plaques, one turn pill,
    in-world wind/bank/energy, one throttle bar, two minimal chips.
    Proof shots carry one giant number each. No dials, no tables. */
 function plaque(x,border,fill,l1,l2,l3,c1,c2,c3,chosen){
@@ -1060,6 +1155,7 @@ function render(t){
  drawRing(t);
  drawLanterns(t); /* after the ring: DARK tag never clips behind it */
  const pose=S.pose||{x:512,y:415,s:0.78,bank:S.bank};
+ if(S.scene!=="debrief")drawSignatureEnergy(t,pose);
  if(S.scene!=="debrief"&&S.scene!=="touchdown")drawWind(t);
  if(S.scene==="cover"||!S.scene)drawBankArc(pose);
  if(S.scene==="touchdown")drawGlideRings();
@@ -1085,10 +1181,14 @@ function render(t){
    return;}
  drawFork();
  drawTurnPill();
- drawDiscipline(pose,true);
+ drawDiscipline(pose,false); /* bank pill only; gauges carry KT/FT */
  drawLanternTags();
+ drawGaugeCluster();
  drawThrottleBar();
- drawMinimalChips();
+ pillTag(886,546,"FLOAT "+Math.round(S.dmg.float)+
+   "% \u00b7 REPAIR -"+fmt$(repairBill(S.dmg)),18,
+   "rgba(26,12,8,.90)","rgba(255,122,90,.85)","#ffd9c9");
+ drawCampaignStrip();
  if(S.phase==="fly"&&S.msg)
    pillTag(512,176,S.msg,21,"rgba(8,20,26,.90)","#ffd97a","#fff6dd");
 }
