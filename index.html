@@ -594,49 +594,84 @@ function drawShore(t){
  ell(wx,wy-40,6,6,"#3d2c1e");
 }
 function drawLanterns(t){
- /* the chain itself: lantern cages on posts along both lane edges.
-    Lit = amber glow on the water; storm-dark = grey cage, red tag.
+ /* the chain itself, IN THE WORLD: lantern cages on posts along both
+    lane edges, drawn far-to-near. Lit = amber glow + reflection on
+    the water; relit = green ring; storm-dark = grey cage, red tag.
     Positions scroll with flown distance like the buoys. */
- const total=target().dist;
- S.lanterns.forEach((ln,i)=>{
-   const v=((ln.at*1.15-S.flown/Math.max(1,total)*0.9)%1+1)%1;
-   const y=laneY(0.06+v*0.9),x=VP.x+ln.side*(laneHalf(0.06+v*0.9)+10);
-   const sc=0.55+v*2.1;
-   line(x,y,x,y-30*sc,"#3a2c1e",3.4*sc);
+ const total=target().dist;S._ltags=[];
+ const placed=S.lanterns.map(ln=>({ln,
+   v:((ln.at*1.15-S.flown/Math.max(1,total)*0.9)%1+1)%1}))
+   .sort((a,b)=>a.v-b.v);
+ placed.forEach(({ln,v})=>{
+   const y=laneY(0.06+v*0.9),x=VP.x+ln.side*(laneHalf(0.06+v*0.9)+14);
+   const sc=0.62+v*2.35;
+   ell(x,y+3,15*sc,3.6*sc,"rgba(10,26,32,.45)"); /* post base shadow */
+   line(x,y,x,y-30*sc,"#3a2c1e",3.6*sc);
    if(ln.lit){
-     const gl=ctx.createRadialGradient(x,y-38*sc,2,x,y-38*sc,34*sc);
-     gl.addColorStop(0,"rgba(255,196,84,.75)");
+     const gl=ctx.createRadialGradient(x,y-40*sc,2,x,y-40*sc,38*sc);
+     gl.addColorStop(0,"rgba(255,196,84,.80)");
      gl.addColorStop(1,"rgba(255,196,84,0)");
-     ctx.fillStyle=gl;ctx.fillRect(x-36*sc,y-74*sc,72*sc,72*sc);
-     ell(x,y+2,20*sc,4*sc,"rgba(255,196,84,.35)");
+     ctx.fillStyle=gl;ctx.fillRect(x-40*sc,y-80*sc,80*sc,80*sc);
+     /* reflection streak running down the water toward the viewer */
+     const rf=ctx.createLinearGradient(0,y,0,y+34*sc);
+     rf.addColorStop(0,"rgba(255,196,84,.42)");
+     rf.addColorStop(1,"rgba(255,196,84,0)");
+     ctx.fillStyle=rf;
+     ctx.fillRect(x-5*sc,y+2,10*sc,34*sc);
+     ell(x,y+2,21*sc,4*sc,"rgba(255,196,84,.35)");
    }
-   rr(x-9*sc,y-50*sc,18*sc,22*sc,3*sc);
-   ctx.fillStyle=ln.lit?"#ffb84a":"#4a5058";ctx.fill();
-   ctx.strokeStyle="#2c2018";ctx.lineWidth=2*sc;ctx.stroke();
-   line(x-8*sc,y-38*sc,x+8*sc,y-38*sc,"rgba(44,32,24,.7)",1.6*sc);
-   poly([[x-10*sc,y-48*sc],[x+10*sc,y-48*sc],[x,y-58*sc]],"#6e3b2e");
-   if(!ln.lit&&v>0.45){
-     txt("DARK +$40",x,y-64*sc,15,"#ff9a7a","center","800");}
+   rr(x-10*sc,y-54*sc,20*sc,25*sc,3*sc);
+   ctx.fillStyle=ln.lit?"#ffb84a":"#454c54";ctx.fill();
+   ctx.strokeStyle="#2c2018";ctx.lineWidth=2.2*sc;ctx.stroke();
+   line(x-9*sc,y-41*sc,x+9*sc,y-41*sc,"rgba(44,32,24,.7)",1.7*sc);
+   line(x,y-53*sc,x,y-30*sc,"rgba(44,32,24,.55)",1.5*sc);
+   if(ln.lit)ell(x,y-41*sc,4.4*sc,6*sc,"#fff3cf"); /* flame core */
+   poly([[x-12*sc,y-52*sc],[x+12*sc,y-52*sc],[x,y-63*sc]],"#6e3b2e");
+   if(ln.relit&&v>0.4){
+     ctx.beginPath();ctx.arc(x,y-41*sc,17*sc,0,TAU);
+     ctx.strokeStyle="rgba(87,232,138,.9)";ctx.lineWidth=2.6*sc;
+     ctx.stroke();}
+   if(!ln.lit&&v>0.42)
+     S._ltags.push({x:clamp(x,64,W-64),y:y-72*sc});
  });
+}
+function drawLanternTags(){
+ /* DARK tags drawn after the HUD panels so nothing clips them */
+ for(const tg of S._ltags||[]){
+   /* in flight the planner owns the left column: nudge tags clear */
+   if(S.phase==="fly")tg.x=Math.max(tg.x,376);
+   const label="DARK +$40";
+   ctx.font="800 16px system-ui,sans-serif";
+   const tw=ctx.measureText(label).width+18;
+   rr(tg.x-tw/2,tg.y-19,tw,25,7);
+   ctx.fillStyle="rgba(52,12,6,.92)";ctx.fill();
+   ctx.strokeStyle="#ff7a5a";ctx.lineWidth=2;ctx.stroke();
+   txt(label,tg.x,tg.y,16,"#ffb59a","center","800");
+ }
 }
 function panel(x,y,w,h,title,tcol){
  rr(x,y,w,h,12);ctx.fillStyle="rgba(8,18,24,.90)";ctx.fill();
  ctx.strokeStyle=tcol;ctx.lineWidth=2.6;ctx.stroke();
  txt(title,x+14,y+27,18,tcol,"left","800");
 }
-function drawWorkBoard(){
- /* 5 work kinds with real leg counts + each kind's pay lever */
- const x=10,y=170,w=232,h=176;
- panel(x,y,w,h,"WORK BOARD · 5 KINDS","#7fe8dc");
- WORK.forEach((wk,i)=>{
-   const n=LEGS.filter(l=>l.press.kind===wk.kind||
-     l.hide.kind===wk.kind).length;
-   const yy=y+56+i*24;
-   txt(wk.kind,x+14,yy,17,"#fff6dd","left","800");
-   txt(n+" legs",x+w-14,yy,15,"#ffd97a","right","800");
- });
- txt(STRIPS.length+" STRIPS GENERATED · 2/PORT",x+14,y+h-12,14,
-   "#8fb8b0","left","800");
+function drawWorkChip(){
+ /* iter3 depth, compressed: the 5 work kinds + 48 strips in one slim
+    chip under the alert — the world stays open (iter2 composition).
+    Counts are real, read from LEGS like the old board. */
+ const x=10,y=170,w=256,h=76;
+ rr(x,y,w,h,12);ctx.fillStyle="rgba(8,18,24,.88)";ctx.fill();
+ ctx.strokeStyle="#35c4b5";ctx.lineWidth=2.6;ctx.stroke();
+ txt(WORK.length+" WORK KINDS · "+STRIPS.length+" STRIPS",
+   x+14,y+26,16,"#7fe8dc","left","800");
+ const abbr={MEDEVAC:"MED",FREIGHT:"FRT",MAIL:"MAIL",PAX:"PAX",
+   SURVEY:"SURVEY"};
+ const counts=WORK.map(wk=>abbr[wk.kind]+" "+
+   LEGS.filter(l=>l.press.kind===wk.kind||
+     l.hide.kind===wk.kind).length);
+ txt(counts.slice(0,3).join(" · "),x+14,y+50,15,"#fff6dd",
+   "left","800");
+ txt(counts.slice(3).join(" · ")+" · 2/PORT",x+14,y+70,15,
+   "#ffd97a","left","800");
 }
 function drawPlanner(){
  /* fuel planner table for the chosen target, priced per throttle */
@@ -661,17 +696,18 @@ function drawPlanner(){
    "#8fb8b0","left","800");
 }
 function drawLanternPill(){
+ /* slim tally only — the lanterns themselves live in the world */
  const lit=S.lanterns.filter(l=>l.lit).length;
  const label="LANTERNS "+lit+"/"+LANTERNS_PER_LEG+
    " LIT · RELIGHT DARK +$"+LANTERN_BONUS;
- ctx.font="800 20px system-ui,sans-serif";
- const w=ctx.measureText(label).width+44;
- rr(512-w/2,170,w,38,19);ctx.fillStyle="rgba(32,20,4,.92)";ctx.fill();
- ctx.strokeStyle="#e8b84a";ctx.lineWidth=2.6;ctx.stroke();
+ ctx.font="800 17px system-ui,sans-serif";
+ const w=ctx.measureText(label).width+42;
+ rr(512-w/2,168,w,32,16);ctx.fillStyle="rgba(32,20,4,.90)";ctx.fill();
+ ctx.strokeStyle="#e8b84a";ctx.lineWidth=2.4;ctx.stroke();
  /* mini lantern glyph */
- rr(512-w/2+14,180,13,17,3);ctx.fillStyle="#ffb84a";ctx.fill();
+ rr(512-w/2+13,175,11,15,3);ctx.fillStyle="#ffb84a";ctx.fill();
  ctx.strokeStyle="#2c2018";ctx.lineWidth=1.8;ctx.stroke();
- txt(label,512+12,196,20,"#ffe2a0","center","800");
+ txt(label,512+11,190,17,"#ffe2a0","center","800");
 }
 function drawProfile(){
  /* landing profile: glide path to the generated strip, gates,
@@ -988,31 +1024,17 @@ function drawAlert(){
  if(parts[1])txt(parts[1],126,154,17,"#ffd9b0","center","800");
 }
 function drawDamage(){
- /* 3 damage systems: bar, %, repair $, flight effect each */
- const x=782,y=104,w=232,h=196;
- panel(x,y,w,h,"AIRCRAFT DAMAGE","#ff9a7a");
- const rows=[["FLOATS/WHEELS",S.dmg.float,DMG_RATE.float],
-   ["WING · drift",S.dmg.wing,DMG_RATE.wing],
-   ["TAIL · wobble",S.dmg.tail,DMG_RATE.tail]];
- rows.forEach((r,i)=>{
-   const yy=y+56+i*42;
-   txt(r[0],x+14,yy,15,"#fff6dd","left","800");
-   txt(Math.round(r[1])+"% -"+fmt$(Math.round(r[1]*r[2])),
-     x+w-14,yy,15,"#ff9a7a","right","800");
-   rr(x+14,yy+8,w-28,11,5);ctx.fillStyle="rgba(255,255,255,.14)";
-   ctx.fill();
-   rr(x+14,yy+8,(w-28)*clamp(r[1]/100,0,1),11,5);
-   ctx.fillStyle=r[1]>=60?"#e0483a":r[1]>=30?"#e8a83a":"#3fae62";
-   ctx.fill();
- });
- txt("REPAIR TOTAL -"+fmt$(repairBill(S.dmg)),
-   x+14,y+h-12,15,"#ffd9c9","left","800");
- const pose=S.pose||{x:512,y:442,s:0.72};
- const fx=pose.x+80*pose.s,fy=pose.y+96*pose.s;
- line(830,300,fx,fy,"rgba(255,150,110,.85)",2.6,[8,7]);
- ctx.beginPath();ctx.arc(fx,fy,8,0,TAU);
- ctx.fillStyle="#ff6a4a";ctx.fill();
- ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
+ /* iter3's 3 damage systems compressed into the iter2 chip slot
+    right of the heading tape: % per system + repair total, two
+    lines. Per-system $ lives in the ledger (REPAIRS F/W/T). */
+ const x=782,y=104,w=232,h=58;
+ rr(x,y,w,h,12);ctx.fillStyle="rgba(26,12,8,.90)";ctx.fill();
+ ctx.strokeStyle="#ff7a5a";ctx.lineWidth=2.8;ctx.stroke();
+ txt("FLOATS "+Math.round(S.dmg.float)+"% · WING "+
+   Math.round(S.dmg.wing)+"%",x+14,y+25,16,"#ffd9c9","left","800");
+ txt("TAIL "+Math.round(S.dmg.tail)+"% · REPAIR -"+
+   fmt$(repairBill(S.dmg)),x+14,y+48,16,"#ff9a7a","left","800");
+ /* the crack itself is drawn on the starboard float in-world */
 }
 function dial(cx,cy,value,unit,label,frac,warn,nums,zones){
  /* detailed instrument: bezel + screws, coloured limit arcs, tick
@@ -1122,8 +1144,8 @@ function drawLedger(){
  txt(LEGS.length+" LEGS · "+PORTS.length+" PORTS · "+
    HAZARDS.length+" HAZARDS",x+64,y+412,22,"#8a6a34",
    "left","800");
- txt(WORK.length+" WORK KINDS · "+STRIPS.length+" STRIPS · "+
-   LANTERNS_PER_LEG+" LANTERNS/LEG",x+64,y+438,19,"#8a6a34",
+ txt(WORK.length+" WORK · "+STRIPS.length+" STRIPS · "+
+   LANTERNS_PER_LEG+" LANTERNS",x+64,y+438,19,"#8a6a34",
    "left","800");
 }
 function drawCaption(big,pill){
@@ -1157,22 +1179,24 @@ function render(t){
  drawSky(t,S.choice!==2);
  drawWater(t);
  drawShore(t);
- drawLanterns(t);
  drawRing(t);
+ drawLanterns(t); /* after the ring: DARK tags never clip behind it */
  const pose=S.pose||{x:512,y:442,s:0.72,bank:S.bank};
  drawAircraft(pose.x,pose.y,pose.s,pose.bank,t);
  ctx.restore();
  if(S.scene==="debrief"){drawBreadth(270,52);drawLedger();return;}
  if(S.scene==="touchdown"){
-   drawCaption("TOUCHDOWN","FLOATS DOWN · 200 FT");
-   drawBreadth(512,196);drawHeading(214);drawProfile();
-   drawDials();return;}
+   drawCaption("TOUCHDOWN","FLOATS DOWN · 78 KT · GENTLE");
+   drawBreadth(512,196);drawHeading(214);
+   drawLanternTags(); /* before profile: panel occludes left tags */
+   drawProfile();drawDials();return;}
  drawFork();
  drawHeading();
  drawAlert();
  drawDamage();
  drawLanternPill();
- if(S.phase==="fly")drawPlanner();else drawWorkBoard();
+ if(S.phase==="fly")drawPlanner();else drawWorkChip();
+ drawLanternTags();
  drawFuelLines();
  drawDials();
  drawGuide();
@@ -1187,6 +1211,11 @@ if(S.scene==="cover"){S.pose={x:512,y:442,s:0.72,bank:-12};
  let darkLeft=S.lanterns.filter(l=>!l.lit);
  S.lanterns.forEach(l=>{l.lit=true;});
  darkLeft.slice(0,5).forEach(l=>{l.lit=false;});
+ /* 4 of the lit chain were relit on the way in (+$160): the
+    nearest ones, already passed, ringed green in the world */
+ S.lanterns.filter(l=>l.lit)
+   .sort((a,b)=>((b.at*1.15)%1)-((a.at*1.15)%1)).slice(0,4)
+   .forEach(l=>{l.relit=true;});
  S.relit=4;S.lanternBonus=160;}
 if(S.scene==="chase"){S.choice=1;S.phase="fly";S.hdg=38;
  S.pose={x:512,y:424,s:0.86,bank:-26};S.bank=-26;}
